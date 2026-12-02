@@ -195,6 +195,8 @@ nft list flowtables
 
 ---
 
+> 💡 **进阶工具**：如需为原厂 U-Boot 增加 **DHCP / ARP / TFTP RAM 救援启动** 功能（支持通过 `netdebug ramrescue` 高速上传并检验 RAM FIT 镜像），请参阅专门手册：[docs/UBOOT-TFTP-GUIDE.md](UBOOT-TFTP-GUIDE.md)。
+
 ## 六、回滚与救砖（一键回到原厂 A 系统）
 
 因为原厂 A 槽 `[0x800000, 0x5800000)` 全程只读保护未被改动：

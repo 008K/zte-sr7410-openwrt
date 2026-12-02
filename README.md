@@ -22,6 +22,7 @@
 - [物理网口与系统接口映射](#物理网口与系统接口映射)
 - [最新最终版核心优化与修复（V5R10 / Kernel #2258）](#最新最终版核心优化与修复v5r10--kernel-2258)
 - [刷机到路由器的快速步骤](#刷机到路由器的快速步骤)
+- [增强版原厂 U-Boot（新增 DHCP / ARP / TFTP RAM 救援功能）](#增强版原厂-u-boot新增-dhcp--arp--tftp-ram-救援功能)
 - [自行编译与打包说明](#自行编译与打包说明)
 - [仓库目录结构](#仓库目录结构)
 - [校验清单与版本历史](#校验清单与版本历史)
@@ -196,6 +197,34 @@ Kernel `#2258` 已将内核网络设备命名与路由器背面物理丝印 **10
 
 ---
 
+## 增强版原厂 U-Boot（新增 DHCP / ARP / TFTP RAM 救援功能）
+
+本仓库同时提供经实机冷启动验收通过的 **原厂 U-Boot B 槽增强前缀** [`uboot/UBOOT-B-PREFIX-QUALIFIED.bin`](uboot/UBOOT-B-PREFIX-QUALIFIED.bin)（1.5 MiB，SHA256 `103359735caa8fb63e5c3bf74d6de402116c9baf70685fdb836a7467d47d6e69`，CRC32 `c605f32e`），并附完整 C 源码（[`uboot/src/`](uboot/src/)）与差异清单（[`uboot/DIFF.json`](uboot/DIFF.json)）。
+
+> 📖 **完整刷写步骤、3 块 CRC32 校验值、`netdebug ramrescue` 使用教程与排错指南见：[docs/UBOOT-TFTP-GUIDE.md](docs/UBOOT-TFTP-GUIDE.md)**
+
+### 核心亮点
+- **原厂底座 + 零侵入**：仅修改原厂 `V1.0.0.6B3.8000`（`U-Boot 2021.01 (May 27 2025 - 22:22:05 +0800)`）B 槽前缀中的 **3 个 128 KiB 块**（`0x5800000` / `0x58e0000` / `0x5960000`），整块 CRC32 仍为 `c605f32e`（原厂 B 槽校验头无需重算）；正常开机不启动网络、不写 NAND、不改 `bootcmd`。
+- **一键拉起 DHCP + ARP + TFTP RAM 救援**：在 U-Boot 控制台设置安全参数并运行 `netdebug ramrescue`，即可自动给直连 LAN2 的电脑分配 `192.168.77.2/24`（服务端 `192.168.77.1`），直接接收 TFTP PUT 上传至 RAM `0x90000000`（最大 `64 MiB`，实测 7.85 MiB 约 7.16 秒），自动完成 SHA256 与 FIT 格式核验。
+- **简明用法**：
+  ```text
+  # 1) U-Boot 控制台（仅当前会话生效，切勿 saveenv）
+  setenv rampeer <直连电脑网卡MAC>
+  setenv ramsha <待传FIT文件的64位小写SHA256>
+  setenv ramguard 15
+  netdebug ramrescue
+
+  # 2) 电脑（直连 LAN2、DHCP 自动获取到 192.168.77.2）通过 TFTP PUT 上传（文件名固定 kernel.itb）
+  tftp -i 192.168.77.1 PUT your-ram-image.fit kernel.itb
+
+  # 3) U-Boot 输出 RAM SHA256/FORMAT OK 后，先校验子镜像哈希再手动启动
+  bootm start 0x90000000
+  bootm 0x90000000
+  ```
+- **安全红线**：**严禁刷入 A 槽 `[0x800000, 0x5800000)` 或一级引导 `mtd0` (`0x0`)**；刷前务必确认当前 B 前缀 CRC32 为 `c605f32e`（原厂 `V1.0.0.6B3.8000`，其他版本严禁刷写），并严格遵循先擦 `0x93e0000` 校验头 → 写 3 个块并逐块回读校验 → 恢复校验头的原子顺序。
+
+---
+
 ## 自行编译与打包说明
 
 1. **基础源码基底**：
@@ -250,6 +279,10 @@ Kernel `#2258` 已将内核网络设备命名与路由器背面物理丝印 **10
 │   ├── sbin/tempinfo                  # SoC 温度采集
 │   ├── usr/                           # wan_ports 同步、LuCI 硬件监控 RPC、SyncDial/TurboACC/Mesh
 │   └── www/                           # LuCI 首页硬件监控卡片与网口状态视图
+├── uboot/
+│   ├── UBOOT-B-PREFIX-QUALIFIED.bin   # 增强版原厂 U-Boot B 槽前缀 (1.5 MiB，含 DHCP/ARP/TFTP 救援)
+│   ├── DIFF.json                      # 原厂 U-Boot B 前缀到增强版的逐字节差异清单
+│   └── src/                           # DHCP/ARP/TFTP 救援模块与冷启加载器 C 源码
 ├── src/
 │   └── ledgpio/ledgpio.c              # SR7410 双色 LED GPIO-v2 守护源码
 ├── scripts/
@@ -259,8 +292,9 @@ Kernel `#2258` 已将内核网络设备命名与路由器背面物理丝印 **10
 │   └── validate_fit.py                # 严格只读 FIT/FDT 校验门禁
 └── docs/
     ├── FLASHING-GUIDE.md              # 详细刷机、首次配置、升级与救砖回滚手册
+    ├── UBOOT-TFTP-GUIDE.md            # 增强版原厂 U-Boot (DHCP/ARP/TFTP) 刷写与救援使用教程
     ├── CHANGELOG.md                   # V5 → V5R10 (#2256 → #2258) 完整变更记录
-    └── images/                        # 实机 LuCI 运行与功能展示截图
+    └── images/                        # 实机 LuCI 运行与功能展示截图与 TTL 接线图
 ```
 
 ---
