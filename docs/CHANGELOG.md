@@ -1,0 +1,65 @@
+# SR7410 ImmortalWrt 25.12.1 优化修复演进记录（V5 → V5R10 / Kernel #2258）
+
+本文档记录中兴 SR7410（BE7200 Pro+ / ZX279133）在 ImmortalWrt 25.12.1 / Linux 6.18.38+ 上的最终优化与修复脉络，当前最新稳定版本为 **Kernel `#2258` + RootFS `V5R10`**（2026-12-02 实机冷启验收通过）。
+
+---
+
+## V5R10（2026-12-02 · 当前最终版）
+
+- **LuCI 硬件概览无线频段识别修复**（`files/usr/share/rpcd/ucode/sr7410_hw`）：
+  - 不再硬编码 `phy0` / `phy1` 与 5GHz/2.4GHz 的对应关系，改为按实际工作频率 `freq_mhz >= 5000` 动态判定频段，彻底避免 PCIe 枚举顺序变化导致概览页 2.4G/5G 标识错位。
+- **清理冗余默认接口**（`/etc/config/network`、`/etc/config/firewall`）：
+  - 移除 `/rom` 默认配置中遗留的无用 `wwan` 接口与防火墙区域引用，使初次启动及恢复出厂后的网络接口视图完全干净。
+- **零编译警告 / 零全局可写文件门禁**：
+  - 全 RootFS 校验 `0` 个 `o+w` 全局可写文件，确保 `rpcd` / `ucode.so` 稳定加载所有 LuCI 模块。
+
+## V5R9（2026-12-02）
+
+- **SyncDial 多线多拨与 MWAN3 负载均衡深度修复**（`files/bin/genwancfg`、SyncDial LuCI/Init/Hotplug）：
+  - 将 `mwan3` 策略与默认规则命名规范化为 `sd_balanced` 与 `sd_default_v4`（避免与默认规则名冲突，关闭时同时清理新旧残留）。
+  - 仅接管生成的 `vwan*` 虚拟接口，**完整保留物理主 WAN 租约与连接**；设置 `keepalive='0 0'` 避免误杀主 WAN `pppd`。
+  - 重写 `01-dialcheck` / `01-mvifcreate`，将重连交由 `netifd` 管理，移除旧脚本中粗暴的全局 `killall pppd`。
+  - 通过 `ubus call network reload` 热重载接口，实机通过多线多拨 + `mwan3` 在线验收。
+
+## V5R8 / Kernel #2258（2026-12-01 · 重大内核架构升级）
+
+- **原生双 2.5G 网口映射与机身丝印 100% 对齐**：
+  - `eth0`（XMAC0 / PPU 5）= 机身丝印 **WAN (2.5G)**
+  - `lan1`（XMAC1 / PPU 6）= 机身丝印 **LAN1 (2.5G)**
+  - `lan-cpu0`（SMAC2 / PPU 3）= 机身丝印 **LAN2 (1G)**
+  - `lan-cpu2`（SMAC1 / PPU 2）= 机身丝印 **LAN3 (1G)**
+  - `lan-cpu1`（SMAC0 / PPU 1）= 机身丝印 **LAN4 (1G)**
+  - 同步提供一次性迁移脚本 `98-sr7410-ppu5-eth0-migrate` 与 `99-z-sr7410-physical-ports`，自动升级旧版配置。
+- **ZX279133 原生 NPU 硬件流表卸载全面突破**（`zx279133.h` / `zx279133-main.c` / `zx279133-lan-conduit.c` / `zx279133-np.c` / `zx279133-idm.c` / `zx279133-offload.c`）：
+  - 实现 OEM 风格的 **动态 PPU5/PPU6 WAN/LAN 角色切换**，配合 `/usr/libexec/zx279133-wan-ports` 自动将防火墙 WAN 区域物理口同步至 `/sys/devices/platform/soc/19000000.ethernet/wan_ports`。
+  - 支持 **单 WAN / 双 WAN、IPoE 与 PPPoE（PPPoE Push/Pop + Session ID 硬件改写）原生硬件卸载**，经实机双向数据完整性校验与 PPPoE 下载实测（硬件流表命中且 `zx279133-wanid` 硬件计数器递增）。
+  - 保持 `Module.symvers` ABI 100% 不变，ZTE 驱动编译 `0` warnings。
+- **智能加速冲突守护**（`sr7410-feature-guard`）：
+  - 每次网络/防火墙/插件变更时自动刷新 `wan_ports`；检测到 SQM / QoS / EQoS / mwan3 或 OpenClash TUN 模式时自动关闭流表卸载防止绕过策略；OpenClash Redirect/TProxy 模式与软/硬卸载安全共存。
+
+## V5R7（2026-12-01）
+
+- **LuCI 首页硬件与卸载监控卡片**（`15_sr7410_hw.js` + `sr7410_hw` + `luci-mod-status-index-sr7410.json` + `/sbin/tempinfo`）：
+  - 实时展示 ZX279133 SoC 温度、CPU 实时频率/调速器、双频 Wi-Fi 信道/频宽/功率/底噪/RX 链/在线终端数、五口网口速率、NPU 硬件卸载流数与流量、软件卸载流数与 BBR/RPS 状态。
+- **CPU 1.4GHz 性能调优与网络栈参数优化**：
+  - `sr7410-cpufreq` 解锁 `1.0–1.4 GHz` `performance` 调度；
+  - `99-sr7410-opt.conf` 优化 `rmem_max/wmem_max=4MB`、`nf_conntrack_max=32768`、`tcp_fastopen=3`、`tcp_mtu_probing=1`、`rps_sock_flow_entries=32768`；
+  - `95-sr7410-pppoe-rps` 在接口 UP 时自动为 `pppoe-wan`、`lan1`、`eth0`、`phy0-ap0`、`phy1-ap0` 开启双核 RPS (`0x3`) 与 RFS (`128`)。
+
+## V5 ~ V5R6 / Kernel #2256（2026-11-30 ~ 2026-12-01）
+
+- **PCIe 冷启动稳定性修复**（`zx279133-pcie-shared.c` / `pcie-zx279133.c`）：
+  - 规范 PERST# 拉低保持 `20ms` 及释放后 `T_PVPERL >= 100ms`；
+  - Gen3 链路建立后增加 `>=100ms` 稳定等待 + 最多 2 次有界冷启动端点重扫（`pci_rescan_bus`），解决冷启动偶发 5GHz PCIe0 枚举失败问题；
+  - 调优 PCIe `MPS=256 / MRRS=512`。
+- **Wi-Fi 7 `ath12k` 深度优化**（`core.c` / `core.h` / `mac.c` / `wmi.c` / `pci.c` / `hal.h`）：
+  - 新增 `sr7410_mem_mode=1`（OEM 512M 内存档位），**节省约 80–110 MiB 无线内存开销**；
+  - 修复 2.4GHz 稀疏 RX 天线掩码（`rxantenna=6`，即物理链 1+2）在 HT / VHT / HE MCS 协商中的上游缺陷与掩码移位笔误；
+  - 在 `/etc/init.d/done` 中加入开机 2.4GHz QCN6224 冷启动 RX 校准脉冲（RAM 临时 `0x2 -> 0x6`，零闪存写入），彻底解决冷启后 2.4G 吞吐异常；
+  - 修复待启动 AP 的 DFS 上下文误报 `WARN_ON`；增加 `bss_survey` 连续超时熔断锁存（消除 3 秒 wiphy 锁卡顿与刷屏日志）；
+  - 按 PCI 域拆分双核初始 IRQ 亲和性（5GHz → CPU1，2.4GHz → CPU0），调优 DP 中断定时阈值降低空闲唤醒。
+- **双系统安全与基础设施**：
+  - `sr7410-persistent-bdata.dts` 锁定 A 槽 `mtd5` (`[0x800000, 0x5800000)`) 及基础引导/校准分区为 `read-only`，仅 B 尾 `mtd7`（20 MiB）作为 `rootfs_data` 可写；
+  - `80_mount_root` 在 preinit 阶段强制检验 MTD 布局，不匹配则拒绝挂载；
+  - `90-sr7410-qualified-wifi` 绑定校验 `/rom` 中的 `ath12k.ko`，防止旧 overlay 驱动覆盖新内核模块；
+  - 集成原厂双色 LED GPIO-v2 守护（`ledgpio.c` / `sr7410-status-led`）、ZTE EasyMesh（`zte-mesh` LuCI 与服务）及 rpcd 权限清理。

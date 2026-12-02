@@ -1,0 +1,8 @@
+mhi
+qrtr
+qrtr_mhi
+cfg80211
+libarc4
+mac80211
+qmi_helpers
+ath12k debug_mask=0 sr7410_mem_mode=1 sr7410_single_mlo_sync=1 sr7410_ap_bss_ready=1 sr7410_vdev_schema_128=1 sr7410_oem_resource_map=1 sr7410_test_host_abi=1 sr7410_exact_oem_init=1 sr7410_dynamic_user_reg_hints=1 sr7410_oem_bcn_tail=1

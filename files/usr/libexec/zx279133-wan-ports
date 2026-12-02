@@ -1,0 +1,118 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Synchronize ZX279133 NPPT PPU WAN/LAN port roles with firewall WAN zones.
+# Supports both SR7410 native mixed-port ethernet devices (eth0/lan1/lan-cpu*)
+# and legacy RTL8372N DSA switch ports.
+#
+# A WAN zone is one named "wan" or one that masquerades.
+
+ETH_DEV=/sys/devices/platform/soc/19000000.ethernet
+ATTR="$ETH_DEV/wan_ports"
+[ -w "$ATTR" ] || {
+	ETH_DEV=$(readlink -f /sys/class/net/eth0/device 2>/dev/null)
+	ATTR="$ETH_DEV/wan_ports"
+}
+[ -w "$ATTR" ] || exit 0
+[ -n "$ETH_DEV" ] || exit 0
+
+. /lib/functions.sh
+
+WAN_PORTS=" "
+
+is_native_eth_port() {
+	local dev=$1 dpath
+	[ -e "/sys/class/net/$dev/device" ] || return 1
+	dpath=$(readlink -f "/sys/class/net/$dev/device" 2>/dev/null) || return 1
+	case "$dpath" in
+		"$ETH_DEV"|"$ETH_DEV"/*) return 0 ;;
+	esac
+	return 1
+}
+
+# Resolve VLAN/macvlan/pppoe wrappers down to the underlying physical port
+# (either a native ZX279133 port or a DSA switch port).
+switch_port() {
+	local dev=$1 lower
+
+	while [ -d "/sys/class/net/$dev" ]; do
+		# Bridge devices and bridge member ports are LAN ports.
+		[ -d "/sys/class/net/$dev/bridge" ] && return
+		if is_native_eth_port "$dev"; then
+			[ -e "/sys/class/net/$dev/master" ] && return
+			echo "$dev"
+			return
+		fi
+		lower=$(ls -d "/sys/class/net/$dev"/lower_* 2>/dev/null | head -n 1)
+		[ -n "$lower" ] || return
+		lower=${lower##*/lower_}
+		if [ -d "/sys/class/net/$lower/dsa" ]; then
+			echo "$dev"
+			return
+		fi
+		dev=$lower
+	done
+}
+
+add_device() {
+	local port
+
+	[ -n "$1" ] || return
+	port=$(switch_port "$1")
+	if [ -n "$port" ]; then
+		case "$WAN_PORTS" in
+			*" $port "*) ;;
+			*) WAN_PORTS="$WAN_PORTS$port " ;;
+		esac
+	fi
+}
+
+add_network() {
+	local net=$1 dev
+
+	dev=$(ifstatus "$net" 2>/dev/null | jsonfilter -q -e '@.device')
+	[ -n "$dev" ] || dev=$(uci -q get "network.$net.device")
+	add_device "$dev"
+}
+
+add_zone() {
+	local zone=$1 name masq net dev
+
+	config_get name "$zone" name
+	config_get_bool masq "$zone" masq 0
+	[ "$name" = wan ] || [ "$masq" = 1 ] || return
+
+	config_get net "$zone" network
+	for net in $net; do
+		add_network "$net"
+	done
+	config_get dev "$zone" device
+	for dev in $dev; do
+		add_device "$dev"
+	done
+}
+
+config_load firewall
+config_foreach add_zone zone
+
+# First clear any port that is no longer in a WAN zone so we never temporarily
+# exceed the hardware 3-WAN limit when swapping WAN ports.
+for dev in /sys/class/net/*; do
+	dev=${dev##*/}
+	if is_native_eth_port "$dev"; then
+		:
+	elif [ "$(switch_port "$dev")" = "$dev" ]; then
+		:
+	else
+		continue
+	fi
+	case "$WAN_PORTS" in
+		*" $dev "*) ;;
+		*) echo "$dev 0" > "$ATTR" 2>/dev/null || true ;;
+	esac
+done
+
+for dev in $WAN_PORTS; do
+	[ -n "$dev" ] || continue
+	echo "$dev 1" > "$ATTR" 2>/dev/null || true
+done

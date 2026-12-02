@@ -1,0 +1,16 @@
+#!/bin/sh /etc/rc.common
+START=98
+start() {
+	for irq in $(awk -F: '/0000:01:00\.0/ {gsub(/ /,"",$1); print $1}' /proc/interrupts 2>/dev/null); do
+		echo 2 > "/proc/irq/$irq/smp_affinity" 2>/dev/null || true
+	done
+	for irq in $(awk -F: '/0001:01:00\.0/ {gsub(/ /,"",$1); print $1}' /proc/interrupts 2>/dev/null); do
+		echo 1 > "/proc/irq/$irq/smp_affinity" 2>/dev/null || true
+	done
+	for irq in $(awk -F: '/19000000\.ethernet/ {gsub(/ /,"",$1); print $1}' /proc/interrupts 2>/dev/null); do
+		echo 1 > "/proc/irq/$irq/smp_affinity" 2>/dev/null || true
+	done
+	for irq in $(awk -F: '/zx279133-idm-local/ {gsub(/ /,"",$1); print $1}' /proc/interrupts 2>/dev/null); do
+		echo 2 > "/proc/irq/$irq/smp_affinity" 2>/dev/null || true
+	done
+}

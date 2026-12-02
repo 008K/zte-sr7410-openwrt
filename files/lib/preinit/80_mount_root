@@ -1,0 +1,90 @@
+# Copyright (C) 2006 OpenWrt.org
+# Copyright (C) 2010 Vertical Communications
+
+missing_lines() {
+	local file1 file2 line
+	file1="$1"
+	file2="$2"
+	oIFS="$IFS"
+	IFS=":"
+	while read line; do
+		set -- $line
+		grep -q "^$1:" "$file2" || echo "$line"
+	done < "$file1"
+	IFS="$oIFS"
+}
+
+# Rootfs mount options can be passed by declaring in the kernel
+# cmdline as much options as needed prefixed with "rootfs_mount_options."
+#
+# Example:
+# rootfs_mount_options.compress_algorithm=zstd rootfs_mount_options.noinline_data
+#
+compose_rootfs_mount_options() {
+	local mount_options
+	local cmdlinevar
+
+	for cmdlinevar in $(cat /proc/cmdline); do
+		if [ "$cmdlinevar" != "${cmdlinevar#rootfs_mount_options\.}" ]; then
+			append mount_options "${cmdlinevar#rootfs_mount_options\.}"
+		fi
+	done
+
+	echo $mount_options
+}
+
+sr7410_bdata_admit() {
+	local cmdline p flags count data_count name size erasesize
+	IFS= read -r cmdline < /proc/cmdline || return 1
+	case " $cmdline " in
+		*" root=/dev/mtdblock8 "*) ;;
+		*) return 1 ;;
+	esac
+	count=0
+	data_count=0
+	for p in /sys/class/mtd/mtd[0-9]; do
+		[ -d "$p" ] || return 1
+		IFS= read -r flags < "$p/flags" || return 1
+		case "$flags" in
+			0x[0-9a-fA-F]*) ;;
+			*) return 1 ;;
+		esac
+		IFS= read -r name < "$p/name" || return 1
+		if [ "${p##*/}" = mtd7 ]; then
+			[ "$name" = rootfs_data ] || return 1
+			[ "$((flags & 0x400))" -eq 1024 ] || return 1
+			IFS= read -r size < "$p/size" || return 1
+			IFS= read -r erasesize < "$p/erasesize" || return 1
+			[ "$size" = 20971520 ] && [ "$erasesize" = 131072 ] || return 1
+		else
+			[ "$((flags & 0x400))" -eq 0 ] || return 1
+		fi
+		[ "$name" != rootfs_data ] || data_count=$((data_count + 1))
+		count=$((count + 1))
+	done
+	[ "$count" -eq 9 ] && [ "$data_count" -eq 1 ]
+}
+
+do_mount_root() {
+	# The fixed DT exposes only the B-tail volume as writable. Reject a
+	# different MTD layout before fstools can initialize an overlay.
+	sr7410_bdata_admit || { echo "SR7410 B-data admission failed" >&2; exit 1; }
+	mount_root start || { echo "SR7410 persistent overlay failed" >&2; exit 1; }
+	boot_run_hook preinit_mount_root
+	[ -f /sysupgrade.tgz -o -f /tmp/sysupgrade.tar ] && {
+		echo "- config restore -"
+		cp /etc/passwd /etc/group /etc/shadow /tmp
+		cd /
+		[ -f /sysupgrade.tgz ] && tar xzf /sysupgrade.tgz
+		[ -f /tmp/sysupgrade.tar ] && tar xf /tmp/sysupgrade.tar
+		missing_lines /tmp/passwd /etc/passwd >> /etc/passwd
+		missing_lines /tmp/group /etc/group >> /etc/group
+		missing_lines /tmp/shadow /etc/shadow >> /etc/shadow
+		rm /tmp/passwd /tmp/group /tmp/shadow
+		# Prevent configuration corruption on a power loss
+		sync
+	}
+	return 0
+}
+
+[ "$INITRAMFS" = "1" ] || boot_hook_add preinit_main do_mount_root

@@ -1,0 +1,11 @@
+{
+	"luci-mod-status-index-sr7410": {
+		"description": "Grant access to SR7410 hardware, temperature, and offload status display",
+		"read": {
+			"ubus": {
+				"luci.sr7410-hw": [ "status" ],
+				"luci": [ "getTempInfo" ]
+			}
+		}
+	}
+}

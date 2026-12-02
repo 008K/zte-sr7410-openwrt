@@ -1,0 +1,159 @@
+#!/bin/sh
+# Only generated interfaces are owned here; the upstream and its live lease stay intact.
+set -eu
+CFG=${SYNC_CONFIG_DIR:-/etc/config}
+APPLY=${SYNC_APPLY:-1}
+if [ "$APPLY" = 1 ]; then
+ mkdir /var/run/syncdial-config.lock 2>/dev/null || exit 0
+ trap 'rmdir /var/run/syncdial-config.lock' EXIT INT TERM
+fi
+u() { uci -q -c "$CFG" "$@"; }
+get() { u get "$1" 2>/dev/null || true; }
+fail() { echo "syncdial: $*" >&2; exit 1; }
+enabled=$(get syncdial.config.enabled)
+nomwan=$(get syncdial.config.nomwan)
+sources=$(get syncdial.config.wanselect)
+counts=$(get syncdial.config.wannum)
+if [ "$(get syncdial.config.dial_type)" = 2 ]; then
+ sources="$sources $(get syncdial.config.wanselect2)"
+ counts="$counts $(get syncdial.config.wannum2)"
+fi
+# Validate all inputs before touching even staged configuration.
+if [ "$enabled" = 1 ]; then
+ [ -n "$sources" ] && [ -n "$counts" ] || fail 'missing source/count'
+ [ "$(echo "$sources" | wc -w)" = "$(echo "$counts" | wc -w)" ] || fail 'missing second source/count'
+ for src in $sources; do
+  case "$src" in *[!A-Za-z0-9_]*|vwan*|lan|loopback) fail 'invalid upstream interface';; esac
+  proto=$(get network.$src.proto)
+  case "$proto" in dhcp|pppoe) ;; *) fail "$src must use DHCP or PPPoE (current: $proto)";; esac
+  dev=$(get network.$src.device)
+  [ -n "$dev" ] && [ -e "/sys/class/net/$dev" ] || fail "$src device unavailable"
+  if [ "$proto" = pppoe ]; then
+   [ -n "$(get network.$src.username)" ] && [ -n "$(get network.$src.password)" ] || fail "$src PPPoE credentials missing"
+  fi
+ done
+ for count in $counts; do
+  case "$count" in ''|*[!0-9]*) fail 'invalid interface count';; esac
+  [ "$count" -le 32 ] || fail 'maximum 32 interfaces per upstream'
+ done
+fi
+zone=''
+for z in $(u show firewall | sed -n 's/^firewall\.\([^=]*\)=zone$/\1/p'); do
+ [ "$(get firewall.$z.name)" = wan ] && zone="$z" && break
+done
+[ -n "$zone" ] || fail 'WAN firewall zone not found'
+old=$(u show network | sed -n 's/^network\.\(vwan[0-9][0-9]*\)=interface$/\1/p')
+desired=''
+index=0
+if [ "$enabled" = 1 ]; then
+ set -- $counts
+ for src in $sources; do
+  count=$1; shift
+  proto=$(get network.$src.proto); dev=$(get network.$src.device)
+  n=0
+  while [ "$n" -lt "$count" ]; do
+   n=$((n+1)); index=$((index+1)); name=vwan$index; mv=macvlan$index
+   desired="$desired $name"
+   if [ -n "$(get network.$name)" ] && [ "$(get network.$name.syncdial_managed)" != 1 ]; then
+    fail "$name already exists and is not managed by syncdial"
+   fi
+   u set network.macvlandev_$mv=device
+   u set network.macvlandev_$mv.name="$mv"
+   u set network.macvlandev_$mv.type=macvlan
+   u set network.macvlandev_$mv.ifname="$dev"
+   u set network.macvlandev_$mv.mode=bridge
+   # Local-unicast addresses are stable across saves and cannot become multicast.
+   mac=$(printf '02:74:10:00:%02x:%02x' $((index/256)) $((index%256)))
+   u set network.macvlandev_$mv.macaddr="$mac"
+   u set network.$name=interface
+   u set network.$name.syncdial_managed=1
+   u set network.$name.syncdial_source="$src"
+   u set network.$name.device="$mv"
+   bindkey=bindwan
+   [ "$src" = "$(get syncdial.config.wanselect)" ] || bindkey=bindwan2
+   if [ "$(get syncdial.config.$bindkey)" = 1 ] && [ "$proto" = pppoe ]; then
+    u set network.$name.device="$dev"
+   fi
+   u set network.$name.proto="$proto"
+   u set network.$name.metric=$((40+index))
+   u set network.$name.peerdns=0
+   u set network.$name.ipv6=0
+   if [ "$proto" = pppoe ]; then
+    for key in username password service ac mtu; do
+     value=$(get network.$src.$key)
+     [ -z "$value" ] || u set "network.$name.$key=$value"
+    done
+    # No automatic reconnect storm, and no killing the physical WAN pppd.
+    u set network.$name.keepalive='0 0'
+   else
+    for key in username password service ac keepalive; do u delete network.$name.$key || true; done
+   fi
+   u del_list firewall.$zone.network="$name" || true
+   u add_list firewall.$zone.network="$name"
+   if [ "$nomwan" != 1 ]; then
+    u set mwan3.$name=interface
+    u delete mwan3.$name.track_ip || true
+    u set mwan3.$name.enabled=1
+    u set mwan3.$name.family=ipv4
+    u set mwan3.$name.initial_state=online
+    u set mwan3.$name.track_method=ping
+    u set mwan3.$name.reliability=1
+    u set mwan3.$name.count=1
+    u set mwan3.$name.timeout=2
+    u set mwan3.$name.interval=10
+    u set mwan3.$name.down=3
+    u set mwan3.$name.up=2
+    u add_list mwan3.$name.track_ip=223.5.5.5
+    u add_list mwan3.$name.track_ip=119.29.29.29
+    u set mwan3.${name}_m1_w1=member
+    u set mwan3.${name}_m1_w1.interface="$name"
+    u set mwan3.${name}_m1_w1.metric=1
+    u set mwan3.${name}_m1_w1.weight=1
+   fi
+  done
+ done
+fi
+for name in $old; do
+ case " $desired " in *" $name "*) continue;; esac
+ [ "$(get network.$name.syncdial_managed)" = 1 ] || continue
+ u delete network.$name
+ u delete network.macvlandev_macvlan${name#vwan} || true
+ u del_list firewall.$zone.network="$name" || true
+ u delete mwan3.$name || true
+ u delete mwan3.${name}_m1_w1 || true
+done
+if [ "$nomwan" != 1 ]; then
+ u set mwan3.sd_balanced=policy
+ u set mwan3.sd_balanced.last_resort=default
+ u delete mwan3.sd_balanced.use_member || true
+ for name in $desired; do u add_list mwan3.sd_balanced.use_member=${name}_m1_w1; done
+ # Named private rule is put before the shipped default rules by the installer.
+ u set mwan3.sd_default_v4=rule
+ u set mwan3.sd_default_v4.family=ipv4
+ u set mwan3.sd_default_v4.dest_ip=0.0.0.0/0
+ u set mwan3.sd_default_v4.use_policy=sd_balanced
+ u set mwan3.sd_default_v4.proto=all
+ u reorder mwan3.sd_default_v4=1
+ if [ "$enabled" != 1 ]; then
+  u delete mwan3.syncdial_default_v4 || true
+  u delete mwan3.sd_default_v4 || true
+  u delete mwan3.syncdial_balanced || true
+  u delete mwan3.sd_balanced || true
+ fi
+fi
+for package in network firewall mwan3; do u commit "$package"; done
+echo "syncdial: generated=$index enabled=${enabled:-0} upstream preserved"
+if [ "$APPLY" = 1 ]; then
+ # Reload adds the new logical interfaces without restarting the live WAN.
+ ubus call network reload >/dev/null
+ /etc/init.d/firewall reload >/dev/null
+ if [ "$nomwan" != 1 ]; then
+  if [ "$enabled" = 1 ]; then
+   /etc/init.d/mwan3 enable
+   /etc/init.d/mwan3 reload
+  else
+   /etc/init.d/mwan3 stop
+   /etc/init.d/mwan3 disable
+  fi
+ fi
+fi

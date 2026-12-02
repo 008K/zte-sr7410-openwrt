@@ -1,0 +1,51 @@
+{
+  "status": "B_FINAL_2258_V5R10_PACKAGED_AND_VERIFIED",
+  "kernel_build": 2258,
+  "port_mapping": {
+    "eth0": "XMAC0 / PPU 5 / silkscreen WAN (2.5G)",
+    "lan1": "XMAC1 / PPU 6 / silkscreen LAN1 (2.5G)",
+    "lan-cpu0": "SMAC2 / PPU 3 / silkscreen LAN2 (1G)",
+    "lan-cpu2": "SMAC1 / PPU 2 / silkscreen LAN3 (1G)",
+    "lan-cpu1": "SMAC0 / PPU 1 / silkscreen LAN4 (1G)"
+  },
+  "Image_sha256": "363767d084e119babbad0b4e4d2974929102aaffa829db4bf8c6c081f7020859",
+  "DTB_sha256": "f50525808a2c34425889395452709811b9966693db52885fea6b20b5af29d305",
+  "root_sha256": "3bd16e7848a0dd273f05a6162ab98aaa85d77d179847add2d05992b9981c87b2",
+  "root_bytes": 43000000,
+  "FIT_sha256": "a866f0cbc3931c877f5c43285a3a2ea280db8ab9de92ff37783bb165dfd738b1",
+  "FIT_bytes": 5364792,
+  "ath12k_sha256": "8d132d9d9b26b4b421359d82908f0b9f92cf08d5e30e21d5367ea7d0c0e9ad84",
+  "uboot_prefix_sha256": "103359735caa8fb63e5c3bf74d6de402116c9baf70685fdb836a7467d47d6e69",
+  "uboot_prefix_crc32": "c605f32e",
+  "Module_symvers_unchanged": true,
+  "zte_warnings": 0,
+  "diffs_lines": {
+    "zx279133.h": 34,
+    "zx279133-main.c": 37,
+    "zx279133-lan-conduit.c": 12,
+    "zx279133-np.c": 387,
+    "zx279133-idm.c": 257,
+    "zx279133-offload.c": 180
+  },
+  "A_readonly_in_B_FDT": true,
+  "tamper_rejected": 5,
+  "flash_extents": {
+    "header_invalidate": {
+      "physical": 155058176,
+      "erase_len": 131072
+    },
+    "root": {
+      "physical": 99221504,
+      "erase_len": 55836672,
+      "write_len": 43122688,
+      "sha256": "512c29859d2daade020d816b9be16ef3ff0b1ba76109f9ce44853ae8cc4b8c51",
+      "crc32": "25b62275"
+    },
+    "header_commit": {
+      "physical": 155058176,
+      "write_len": 131072,
+      "sha256": "1a8b0e8a01843ee83cfc0df79a700f0e812a26f326cb3f31a83fd18c59007c6e",
+      "crc32": "4eeddf6a"
+    }
+  }
+}

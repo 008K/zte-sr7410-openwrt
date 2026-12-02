@@ -1,0 +1,246 @@
+# 中兴 SR7410（BE7200 Pro+）ImmortalWrt 25.12.1 最终优化修复版
+
+[![Target](https://img.shields.io/badge/Device-ZTE%20SR7410%20(BE7200%20Pro%2B)-blue)](#硬件规格与实测支持状态)
+[![OS](https://img.shields.io/badge/ImmortalWrt-25.12.1%20%7C%20Linux%206.18.38%2B-brightgreen)](#最新最终版核心优化与修复v5r10--kernel-2258)
+[![License](https://img.shields.io/badge/License-GPL--2.0--only-orange)](LICENSE)
+
+面向 **中兴问天 BE7200 Pro+（型号 `ZTE SR7410`，SoC `ZX279133`）** 的 **ImmortalWrt 25.12.1 / Linux 6.18.38+** 最终优化修复版源码与板级集成仓库（最新稳定版本：**Kernel `#2258` + RootFS `V5R10`**）。
+
+本仓库完整收录最新最终版的内核驱动修复、设备树（DTS）、系统守护脚本、LuCI 硬件监控面板、SyncDial 多线多拨修复、双系统防变砖准入机制、公共默认配置模板及 FIT 构建/校验工具，**已彻底清除所有个人私有信息（无个人 Wi-Fi 密码、无个人 SSH 密钥、无本机 MAC/射频校准及宽带凭据）**，方便社区用户直接参考、构建与部署。
+
+---
+
+## 目录
+
+- [默认访问地址与密码（刷机后必看）](#默认访问地址与密码刷机后必看)
+- [硬件规格与实测支持状态](#硬件规格与实测支持状态)
+- [物理网口与系统接口映射](#物理网口与系统接口映射)
+- [最新最终版核心优化与修复（V5R10 / Kernel #2258）](#最新最终版核心优化与修复v5r10--kernel-2258)
+- [刷机到路由器的快速步骤](#刷机到路由器的快速步骤)
+- [自行编译与打包说明](#自行编译与打包说明)
+- [仓库目录结构](#仓库目录结构)
+- [校验清单与版本历史](#校验清单与版本历史)
+- [致谢与声明](#致谢与声明)
+
+---
+
+## 默认访问地址与密码（刷机后必看）
+
+使用本仓库 `files/etc/config/` 公共默认配置构建并刷入后，首次开机的默认登录与无线连接信息如下：
+
+| 项目 | 默认值 | 说明 |
+| --- | --- | --- |
+| **后台管理地址** | `http://192.168.5.1` | 同时支持本地域名 `http://sr7410.lan` |
+| **LAN 子网 / DHCP** | `192.168.5.0/24` | DHCP 分配范围 `192.168.5.100 ~ 192.168.5.199` |
+| **管理用户名** | `root` | Web (LuCI) 与 SSH 通用 |
+| **默认登录密码** | `Sr7410#Owrt2026` | 首次登录后请立即在 **系统 → 管理权** 或 `passwd` 修改 |
+| **SSH 登录** | `ssh root@192.168.5.1` | 端口 `22`，登录后可在 `/etc/dropbear/authorized_keys` 添加公钥 |
+| **默认 5GHz Wi-Fi 名称** | `SR7410-5G` | 信道 `149`，频宽 `EHT80`（支持 `EHT160`），国家码 `CN` |
+| **默认 2.4GHz Wi-Fi 名称** | `SR7410-2.4G` | 信道 `6`，频宽 `EHT20`，RX 天线链 `0x6`（开机自动校准） |
+| **默认无线密码** | `Sr7410#2026` | WPA2/WPA3 混合加密（`sae-mixed`），双频一致，建议首次登录后修改 |
+| **默认 WAN 口模式** | `DHCP`（位于 `eth0` / 丝印 2.5G WAN） | 拨号上网请在 **网络 → 接口 → WAN** 切换为 PPPoE |
+| **Web 界面与主题** | 简体中文 / `Argon` 主题 | 内置 `apk` 包管理器（ImmortalWrt 25.12 新一代包管理） |
+
+> 🔒 **安全提醒**：
+> - 请在首次进入后台后第一时间修改 `root` 登录密码与双频 Wi-Fi 名称/密码。
+> - 默认无线配置模板（`files/etc/config/wireless`）未硬编码任何 MAC 地址，系统将自动读取本机 `tags` 分区/射频校准信息。
+
+---
+
+## 硬件规格与实测支持状态
+
+| 硬件模块 | 规格参数 | 本版支持与实测状态 |
+| --- | --- | --- |
+| **处理器 (SoC)** | ZTE ZX279133，双核 ARM Cortex-A53 | ✅ 已解锁 `1.0 ~ 1.4 GHz`（`performance` 调度），内置 PVT 温度传感器 |
+| **运行内存 (RAM)** | 1024 MiB DDR4 (2133 Mbps) | ✅ 启用 `ath12k` 512M 内存档位，节省 ~80–110 MiB 无线内存 |
+| **闪存 (Flash)** | 256 MiB SPI-NAND（擦除块 128 KiB） | ✅ **双系统 A 槽只读保护 + B 槽 ImmortalWrt 持久化**（20 MiB `rootfs_data`） |
+| **2.5G 网口 ×2** | 双 `RTL8221B-VB-CG` 2.5G PHY（XMAC0 / XMAC1） | ✅ 2.5Gbps 满速协商 + 原生动态 PPU5/PPU6 NPU 硬件卸载 |
+| **千兆网口 ×3** | 三口原生集成 GEPHY（SMAC0 / SMAC1 / SMAC2） | ✅ 全部正常桥接至 `br-lan`，支持 NPU 硬件流表转发 |
+| **双频 Wi-Fi 7** | 双 PCIe Gen3 x1 `QCN9274 / QCN6224` (`pci17cb,1109`) | ✅ `ath12k` 双频 2.4G + 5G EHT80/160 实机冷启动与收发载荷通过 |
+| **硬件加速 (NPU)** | ZX279133 NPPT / PPU（微码 `0x10001.0x1`） | ✅ 支持单/双 WAN、IPoE 与 PPPoE（含 Session ID 硬件改写）硬件流表卸载 |
+| **USB 3.0** | `zx279133-xhci` (`15010000`) | ✅ DTS 已启用 |
+| **状态指示灯** | 原厂双色 LED（红 `GPIO27` / 白 `GPIO17`，低电平有效） | ✅ GPIO-v2 单主控守护（开机闪烁 / 联网常白 / 断网红灯） |
+
+---
+
+## 物理网口与系统接口映射
+
+Kernel `#2258` 已将内核网络设备命名与路由器背面物理丝印 **100% 严格对齐**：
+
+| 机身丝印 | 物理规格 | 内核接口名 | 硬件 MAC / NPU 引擎 | 默认角色 |
+| --- | --- | --- | --- | --- |
+| **WAN** | 2.5G | `eth0` | XMAC0 / PPU 5 (`14f01000.mdio:01`) | WAN（支持 DHCP / PPPoE / NPU 硬件卸载） |
+| **LAN1** | 2.5G | `lan1` | XMAC1 / PPU 6 (`14f02000.mdio:01`) | LAN (`br-lan`)，支持动态切为第二 WAN |
+| **LAN2** | 1G | `lan-cpu0` | SMAC2 / PPU 3 (`14f01000.mdio:0c`) | LAN (`br-lan`) |
+| **LAN3** | 1G | `lan-cpu2` | SMAC1 / PPU 2 (`14f01000.mdio:0b`) | LAN (`br-lan`) |
+| **LAN4** | 1G | `lan-cpu1` | SMAC0 / PPU 1 (`14f01000.mdio:0a`) | LAN (`br-lan`) |
+
+---
+
+## 最新最终版核心优化与修复（V5R10 / Kernel #2258）
+
+### 1. 原生 ZX279133 NPU 硬件流表卸载（支持单/双 WAN 与 PPPoE）
+- 深度改造 `zx279133-np.c`、`zx279133-idm.c`、`zx279133-offload.c`、`zx279133-main.c`：
+  - 实现 **动态 PPU5/PPU6 WAN/LAN 角色切换**，通过 `/usr/libexec/zx279133-wan-ports` 自动扫描防火墙 `wan`/伪装区域并写入 `wan_ports` sysfs，无缝支持单 WAN、双 WAN 或自定义 WAN 口切换；
+  - 完整实现 **PPPoE 硬件 Push/Pop 与 Session ID 改写**，打通有线宽带 PPPoE 场景下的 NPU 硬件加速；
+  - `sr7410-feature-guard` 自动检测 SQM / QoS / EQoS / `mwan3` 及 OpenClash TUN 模式，冲突时自动退避避免绕过限速或分流规则；OpenClash Redirect/TProxy 模式与流量卸载可安全共存。
+
+### 2. PCIe 与 Wi-Fi 7 (`ath12k`) 冷启动稳定性与内存深度优化
+- **PCIe 冷启动修复**（`zx279133-pcie-shared.c`、`pcie-zx279133.c`）：规范 `PERST#` 20ms 复位保持与释放后 `>=100ms` `T_PVPERL` 延时，Gen3 链路建立后增加 `>=100ms` 稳定等待 + 最多 2 次有界冷启重扫，彻底解决断电重启偶发 5GHz PCIe0 掉卡；同时调优 `MPS=256 / MRRS=512`。
+- **内存占用锐减 ~80–110 MiB**（`ath12k/core.c` + `50-sr7410-radio`）：新增 `sr7410_mem_mode=1` 启用 OEM 512M 内存档位，避免桌面级默认缓冲吃空路由器内存。
+- **2.4GHz 吞吐与校准修复**（`ath12k/mac.c` + `/etc/init.d/done`）：修复稀疏 RX 掩码（`rxantenna=6`，物理链 1+2）在 HT/VHT/HE 协商中的上游 Bug；开机通过 RAM 临时 UCI delta 执行一次性 `0x2 → 0x6` 冷启校准（零闪存写入），确保 2.4GHz 断电重启后持续满血。
+- **消除卡顿与刷屏日志**（`ath12k/mac.c`、`wmi.c`、`pci.c`、`hal.h`）：修复 DFS 上下文误报 `WARN_ON`；为 `bss_survey` 超时加入熔断锁存（消除 3 秒 wiphy 锁死与周期性刷屏）；双频 IRQ 默认拆绑至不同 CPU 核心（5GHz → CPU1，2.4GHz → CPU0）并调优 DP 中断聚合定时器。
+
+### 3. 系统调度、网络栈与双核负载均衡
+- **1.4 GHz 满血频率**：`sr7410-cpufreq` 解锁 `1.0 ~ 1.4 GHz` `performance` 策略。
+- **双核中断与软中断分流**：`sr7410-irq-balance` 将 5G/IDM 绑 CPU1、2.4G/ETH 绑 CPU0；`95-sr7410-pppoe-rps` 在接口 UP 时自动对 `pppoe-wan`、`lan1`、`eth0`、`phy0-ap0`、`phy1-ap0` 启用双核 RPS/RFS；`99-sr7410-opt.conf` 优化 4MB socket 缓冲、`nf_conntrack_max=32768`、TCP FastOpen 及 MTU 探测。
+
+### 4. 多线多拨（SyncDial + MWAN3）无损修复
+- 重构 `/bin/genwancfg` 与 SyncDial LuCI/Init/Hotplug：仅接管 `vwan*` 虚拟接口，**不再破坏物理主 WAN 连接或全局强杀 `pppd`**；规范 `mwan3` 策略名 `sd_balanced` 与规则 `sd_default_v4`，支持 DHCP 与 PPPoE 上联多拨。
+
+### 5. LuCI 专属硬件监控、状态灯与 ZTE EasyMesh
+- **LuCI 概览实时监控卡片**（`15_sr7410_hw.js` + `sr7410_hw`）：一目了然查看 SoC 温度、CPU 频率、双频 Wi-Fi（V5R10 按实际 `freq_mhz >= 5000` 精准判定频段）、五口速率、NPU 硬件卸载与软件流表状态。
+- **原厂双色 LED 守护**（`src/ledgpio/ledgpio.c` + `sr7410-status-led`）：按联网健康状态自动切换白灯/红灯/闪烁。
+- **ZTE EasyMesh 集成**（`zte-mesh` LuCI 界面与服务）及 `rpcd` 零全局可写文件安全门禁。
+
+### 6. 双系统防变砖设计（A 槽永久只读保护）
+- 设备树 `dts/sr7410-persistent-bdata.dts` 将原厂 A 槽 `mtd5`（`[0x800000, 0x5800000)`）及 `bootloader/tags/wifi/usercfg/defcfg` 全部声明为 `read-only`；
+- `files/lib/preinit/80_mount_root` 在启动早期强制核验全部 9 个 MTD 分区属性，仅放行 B 尾 20 MiB `mtd7` (`rootfs_data`) 挂载持久化 overlay；
+- `files/lib/preinit/90-sr7410-qualified-wifi` 强校验 `#2258` 内核与 `/rom` 中 `ath12k.ko` 的 SHA256 一致性，防止旧 overlay 文件污染驱动。
+
+---
+
+## 刷机到路由器的快速步骤
+
+> 📖 **完整图文级命令、分区表、坏块检查、升级与救砖指南请参阅：[docs/FLASHING-GUIDE.md](docs/FLASHING-GUIDE.md)**
+
+### 核心原则（安全红线）
+- **只刷 B 槽**（`0x5980000` 内核、`0x5ea0000` RootFS、`0x93e0000` 校验头），**绝对不要动原厂 A 槽 `[0x800000, 0x5800000)` 及 B 槽前置 U-Boot `[0x5800000, 0x5980000)`**！
+- **先擦校验头 → 写内核并回读校验 → 写 RootFS 并回读校验 → 最后写校验头**（Header-Last 原子提交，中途断电自动回退原厂 A 系统）。
+
+### 简明操作流程
+
+1. **串口接线（不接 VCC！）**：路由器断电，连接 `GND`、`TX`、`RX` 至 USB-TTL（波特率 `115200 8N1` 无流控）；电脑网线连路由器 LAN2，电脑静态 IP 设为 `192.168.5.126/24` 并启动 TFTP 服务（如 Tftpd64），放入 `B-kernel-2258.bin`、`B-root-2258-V5R10.bin`、`B-header-LAST-2258-V5R10.bin`。
+2. **进入 U-Boot**：路由器上电，看到 `*** Press 1 means entering boot mode***` 时立刻按 `1`（如有 `Please:` 提示输入对应口令），进入 `=> ` 提示符。
+3. **TFTP 下载到 RAM 并核对 CRC32**：
+   ```text
+   setenv ipaddr 192.168.5.1
+   setenv serverip 192.168.5.126
+   setenv tftpblocksize 1024
+   tftpboot 0x87000000 B-header-LAST-2258-V5R10.bin
+   crc32 0x87000000 0x20000
+   tftpboot 0x87100000 B-kernel-2258.bin
+   crc32 0x87100000 0x520000
+   tftpboot 0x89000000 B-root-2258-V5R10.bin
+   crc32 0x89000000 0x2920000
+   ```
+   *(若自行编译，请将 `0x2920000` 替换为自己 `B-root` 文件按 `0x20000` 对齐的实际十六进制长度。)*
+4. **原子化写入并回读核验**（所有 CRC32 均需与本地文件完全一致）：
+   ```text
+   nand erase 0x93e0000 0x20000
+
+   nand erase 0x5980000 0x520000
+   nand write 0x87100000 0x5980000 0x520000
+   nand read 0x80000000 0x5980000 0x520000
+   crc32 0x80000000 0x520000
+
+   nand erase 0x5ea0000 0x3540000
+   nand write 0x89000000 0x5ea0000 0x2920000
+   nand read 0x80000000 0x5ea0000 0x2920000
+   crc32 0x80000000 0x2920000
+
+   # 首次全新安装可取消下一行注释以清空旧 B 槽用户区；后续升级请勿执行！
+   # nand erase 0x9400000 0x1400000
+
+   nand write 0x87000000 0x93e0000 0x20000
+   nand read 0x80000000 0x93e0000 0x20000
+   crc32 0x80000000 0x20000
+   ```
+5. **断电冷启动**：拔掉串口 TX/RX，断开电源线等待 **8~10 秒** 后重新通电。等待约 1 分钟，访问 `http://192.168.5.1`（账号 `root`，密码 `Sr7410#Owrt2026`）。
+6. **随时回滚至原厂 A 系统**：串口进入 U-Boot 执行 `nand erase 0x93e0000 0x20000 && reset` 即可秒回原厂系统。
+
+---
+
+## 自行编译与打包说明
+
+1. **基础源码基底**：
+   - OpenWrt / ImmortalWrt：`ImmortalWrt 25.12.1`（基线提交 `1b50aaf`）
+   - Linux 内核基底：`6.18.38+` + 上游 `cnjn/linux-mainline-zte-zxslc-sr1010`（ZX279133 主线移植）
+2. **叠加本仓库内核驱动与设备树**：
+   - 将 `kernel-sources/drivers/` 与 `kernel-sources/firmware/` 覆盖至内核源码树对应目录；
+   - 使用 `dts/sr7410-persistent-bdata.dts` 编译板级 DTB（如需 RAM 临时只读测试使用 `dts/sr7410-qualified-ram.dts`）；
+   - 编译 `Image` 与全部内核模块（保持 `Module.symvers` ABI 一致，ZTE 驱动 0 warnings）。
+3. **编译 LED 守护程序**：
+   ```bash
+   aarch64-openwrt-linux-musl-gcc -O2 -Wall -Wextra -s src/ledgpio/ledgpio.c -o sr7410-ledgpio
+   ```
+   将产物放入 RootFS 的 `/usr/sbin/sr7410-ledgpio`。
+4. **叠加本仓库用户态优化文件并校验权限**：
+   ```bash
+   sh scripts/apply_overlay.sh /path/to/your/rootfs
+   ```
+   *(如需使用 ZTE EasyMesh 运行时，可配合上游 [cnjn/zte-mesh](https://github.com/cnjn/zte-mesh) 构建运行时组件放入 `/usr/libexec/zte-mesh/`。)*
+5. **打包 FIT 与验证**：
+   - 使用 `scripts/mkfit_lzma.py` 构建 LZMA 压缩的 FIT 镜像；
+   - 使用 `scripts/validate_fit.py` 执行严格 FDT/FIT 结构校验；
+   - 使用 `mksquashfs`（`-comp xz -b 131072 -all-time 0 -mkfs-time 0 -no-xattrs -nopad`）打包 RootFS，再按原厂 B 槽格式计算内核/RootFS CRC32 生成 B 槽校验头即可。
+
+---
+
+## 仓库目录结构
+
+```text
+.
+├── README.md                          # 项目总览、默认地址密码、优化亮点与快速刷机指南
+├── LICENSE                            # GPL-2.0-only 开源协议
+├── MANIFEST-V5R10-2258.json           # 最终版 #2258 V5R10 构建摘要与分区校验清单
+├── configs/
+│   └── sr7410-packages.config         # 中文语言包与推荐功能包配置
+├── dts/
+│   ├── sr7410-persistent-bdata.dts    # 正式 B 槽持久化设备树（A 槽只读锁死）
+│   ├── sr7410-qualified-ram.dts       # RAM 测试专用设备树（全闪存只读）
+│   └── sr7410.dts                     # 基础板级设备树
+├── kernel-sources/
+│   ├── drivers/
+│   │   ├── net/ethernet/zte/          # #2258 ZX279133 驱动（动态 PPU5/PPU6 + PPPoE NPU 硬卸载）
+│   │   ├── net/wireless/ath/ath12k/   # #2258 ath12k Wi-Fi 7 驱动（512M 内存优化 + 2.4G 稀疏链修复）
+│   │   ├── pci/controller/dwc/        # #2258 PCIe 冷启动时序 + 重扫 + MPS=256 修复
+│   │   └── phy/zte/                   # PON/UNI SerDes PHY 驱动
+│   └── firmware/zte/zx279133/
+│       └── mcode_intel.bin            # ZX279133 PPU 微码
+├── files/                             # V5R10 完整用户态优化叠加层（已脱敏，含公共默认配置）
+│   ├── bin/genwancfg                  # 修复版 SyncDial 多线多拨配置生成器
+│   ├── etc/                           # board.json、公共默认 UCI、init.d、sysctl、hotplug、uci-defaults
+│   ├── lib/preinit/                   # B 尾分区严格准入 + #2258 ath12k 绑定护栏
+│   ├── sbin/tempinfo                  # SoC 温度采集
+│   ├── usr/                           # wan_ports 同步、LuCI 硬件监控 RPC、SyncDial/TurboACC/Mesh
+│   └── www/                           # LuCI 首页硬件监控卡片与网口状态视图
+├── src/
+│   └── ledgpio/ledgpio.c              # SR7410 双色 LED GPIO-v2 守护源码
+├── scripts/
+│   ├── apply_overlay.sh               # RootFS 叠加与权限/语法自动门禁脚本
+│   ├── flash_b_slot_reference.sh      # U-Boot 刷写 B 槽参考命令清单
+│   ├── mkfit_lzma.py                  # 纯 Python FIT 镜像构建器
+│   └── validate_fit.py                # 严格只读 FIT/FDT 校验门禁
+└── docs/
+    ├── FLASHING-GUIDE.md              # 详细刷机、首次配置、升级与救砖回滚手册
+    └── CHANGELOG.md                   # V5 → V5R10 (#2256 → #2258) 完整变更记录
+```
+
+---
+
+## 校验清单与版本历史
+
+- 当前最终版构建清单见 [`MANIFEST-V5R10-2258.json`](MANIFEST-V5R10-2258.json)（Kernel `#2258` / RootFS `V5R10`，`Module_symvers_unchanged: true`，`zte_warnings: 0`，`A_readonly_in_B_FDT: true`）。
+- 详细演进与修复说明见 [`docs/CHANGELOG.md`](docs/CHANGELOG.md)。
+
+---
+
+## 致谢与声明
+
+- 感谢 [ImmortalWrt](https://github.com/immortalwrt/immortalwrt) 与 [OpenWrt](https://github.com/openwrt/openwrt) 社区提供基础框架；
+- 感谢 [cnjn/linux-mainline-zte-zxslc-sr1010](https://github.com/cnjn/linux-mainline-zte-zxslc-sr1010) 提供的 ZX279133 主线内核移植基础；
+- 感谢 [cnjn/zte-mesh](https://github.com/cnjn/zte-mesh) 提供的 ZTE EasyMesh 开源参考；
+- 参考了 [woodnaonly/zx279133-ponwrt-build](https://github.com/woodnaonly/zx279133-ponwrt-build) 与 [GaoYuCan/sr7100-openwrt](https://github.com/GaoYuCan/sr7100-openwrt) 的 ZX279133 平台适配经验。
+
+**免责声明**：刷机操作涉及底层 SPI-NAND 读写，存在硬件与数据风险。请务必严格遵守“严禁写入 A 槽、先备份校准数据、严禁串口接 VCC、严格核对 CRC32”的原则；自行操作造成的任何设备损坏或数据丢失需由操作者自行承担。

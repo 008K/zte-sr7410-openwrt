@@ -1,0 +1,16 @@
+GNU GENERAL PUBLIC LICENSE
+Version 2, June 1991
+
+This project contains Linux kernel drivers, Device Tree sources, and OpenWrt /
+ImmortalWrt board integration scripts for ZTE SR7410 (ZX279133).
+
+Unless otherwise indicated in individual file headers, source files in this
+repository are licensed under the GNU General Public License, Version 2
+(SPDX-License-Identifier: GPL-2.0-only).
+
+You should have received a copy of the GNU General Public License along with
+this program; if not, see <https://www.gnu.org/licenses/old-licenses/gpl-2.0.html>.
+
+Note on firmware microcode:
+`kernel-sources/firmware/zte/zx279133/mcode_intel.bin` is a hardware PPU
+microcode binary blob required by the ZX279133 network processor driver.

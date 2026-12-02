@@ -1,0 +1,42 @@
+#!/bin/sh /etc/rc.common
+# Copyright (C) 2006 OpenWrt.org
+
+START=95
+boot() {
+	mount_root done
+	rm -f /sysupgrade.tgz && sync
+
+	# process user commands
+	[ -f /etc/rc.local ] && {
+		sh /etc/rc.local
+	}
+
+	# set leds to normal state
+	. /etc/diag.sh
+	set_state done
+
+	# SR7410 post-boot optimizer (zero flash writes):
+	# 1) Unconditional 2.4GHz QCN6224 cold-boot RX calibration kick (0x2 -> 0x6 via RAM uci delta)
+	#    so firmware calibrates cleanly on chain 1 before enabling clean dual-chain 0x6 (chains 1+2).
+	# 2) Reclaim cold boot/firmware SquashFS page cache once after boot settles.
+	(
+		i=0
+		while [ "$i" -lt 45 ]; do
+			[ -d /sys/class/net/phy1-ap0 ] && iw dev phy1-ap0 info 2>/dev/null | grep -q 'channel ' && break
+			sleep 1
+			i=$((i + 1))
+		done
+		sleep 3
+		if [ "$(uci -q get wireless.radio1.rxantenna)" = "6" ]; then
+			logger -t sr7410-2g-cal 'Cold-boot 2.4GHz RX calibration kick (0x2 -> 0x6, RAM delta)'
+			uci set wireless.radio1.rxantenna='2'
+			wifi reload radio1
+			sleep 5
+			uci revert wireless
+			wifi reload radio1
+		fi
+		sleep 15
+		sync
+		echo 1 > /proc/sys/vm/drop_caches 2>/dev/null || true
+	) </dev/null >/dev/null 2>&1 &
+}

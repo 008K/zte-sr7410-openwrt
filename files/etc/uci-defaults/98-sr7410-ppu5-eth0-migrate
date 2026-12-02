@@ -1,0 +1,50 @@
+#!/bin/sh
+# One-shot overlay migration for SR7410 #2258+ port naming alignment:
+#   eth0 = XMAC0 / PPU 5 = silkscreen WAN (2.5G)
+#   lan1 = XMAC1 / PPU 6 = silkscreen LAN1 (2.5G)
+# Preserves all user credentials (PPPoE, WiFi, OpenClash, SSH) untouched.
+set -u
+
+ETH_DEV=/sys/devices/platform/soc/19000000.ethernet
+LAN1_DEV=$(readlink -f /sys/class/net/lan1/device 2>/dev/null)
+ETH0_DEV=$(readlink -f /sys/class/net/eth0/device 2>/dev/null)
+
+# Only run when kernel #2258+ naming is active (lan1 -> parent XMAC1, eth0 -> child XMAC0)
+[ "$LAN1_DEV" = "$ETH_DEV" ] || exit 0
+case "$ETH0_DEV" in
+	"$ETH_DEV"/*) ;;
+	*) exit 0 ;;
+esac
+
+if [ "$(uci -q get network.wan.device)" = "lan1" ]; then
+	uci set network.wan.device='eth0'
+	for sec in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)=device$/\1/p"); do
+		[ "$(uci -q get "network.$sec.name")" = "br-lan" ] || continue
+		ports=$(uci -q get "network.$sec.ports")
+		case " $ports " in
+			*" eth0 "*)
+				uci -q del "network.$sec.ports"
+				for p in $ports; do
+					[ "$p" = "eth0" ] && p="lan1"
+					uci add_list "network.$sec.ports=$p"
+				done
+				;;
+		esac
+	done
+	uci commit network
+fi
+
+# Refresh system scripts & LuCI hardware panel from /rom so stale overlay copies do not shadow V5R8
+for f in \
+	/etc/board.json \
+	/etc/board.d/99-z-sr7410-physical-ports \
+	/etc/init.d/sr7410-feature-guard \
+	/usr/libexec/zx279133-wan-ports \
+	/usr/share/rpcd/ucode/sr7410_hw \
+	/www/luci-static/resources/view/status/include/15_sr7410_hw.js
+do
+	[ -f "/rom$f" ] && cp -p "/rom$f" "$f" 2>/dev/null || true
+done
+
+[ -x /usr/libexec/zx279133-wan-ports ] && /usr/libexec/zx279133-wan-ports >/dev/null 2>&1 || true
+exit 0

@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * ZTE SR7410 (ZX279133, 1 GiB DDR, QCA Wi-Fi over PCIe).
+ *
+ * Derived from the live vendor device tree (uploads/sr7410-live.dtb,
+ * MD5 558CCB71300118D99A3319B23F312F92) plus the mainline zx279133.dtsi.
+ *
+ * Deliberate omissions for the first kexec boot:
+ *  - no switch child: the vendor stack uses its own "switch" module and there
+ *    is no evidence of an RTL8372N on this board. nppt registers its netdev
+ *    (eth0) before of_platform_populate(), so a missing switch child is safe.
+ *  - no phy-handle: the WAN PHY id is unknown; phylink runs without a PHY and
+ *    the XPCS reports link state.
+ *  - spifc stays disabled: this image boots from RAM, nothing touches flash.
+ */
+
+/dts-v1/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/leds/common.h>
+
+#include "zx279133.dtsi"
+
+/ {
+	model = "ZTE SR7410";
+	compatible = "zte,zx279133-sr7410", "zte,zx279133";
+
+	aliases {
+		serial0 = &uart0;
+		watchdog0 = &watchdog0;
+		watchdog1 = &watchdog1;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+	};
+
+	memory@80000000 {
+		device_type = "memory";
+		reg = <0x0 0x80000000 0x0 0x40000000>;
+	};
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		se_hash_reserved: buffer@9e100000 {
+			reg = <0x0 0x9e100000 0x0 0x1000000>;
+			no-map;
+		};
+
+		idm_reserved: buffer@9d700000 {
+			reg = <0x0 0x9d700000 0x0 0xa00000>;
+			no-map;
+		};
+
+		bmu_reserved: buffer@9f100000 {
+			reg = <0x0 0x9f100000 0x0 0x0f00000>;
+			no-map;
+		};
+	};
+};
+
+&uart0 {
+	status = "okay";
+};
+
+&pvt {
+	status = "okay";
+};
+
+/* PVT ttrim depends on the read-only OTP provider. R1511 real boot verified. */
+&efuse {
+	status = "okay";
+};
+
+&pon_serdes {
+	status = "okay";
+};
+
+&uni_serdes {
+	status = "okay";
+};
+
+&xpcs0 {
+	status = "okay";
+};
+
+&xpcs1 {
+	status = "okay";
+};
+
+&watchdog1 {
+	status = "disabled";
+};
+
+&watchdog0 {
+	timeout-sec = <300>;
+};
+
+&nppt {
+	memory-region = <&bmu_reserved>, <&se_hash_reserved>, <&idm_reserved>;
+	memory-region-names = "bmu", "se-hash", "idm";
+	status = "okay";
+};
+
+&mdio0 {
+	status = "okay";
+};
+
+&mdio1 {
+	status = "okay";
+};

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Reconnection belongs to netifd, never to an unbounded global pppd killer.
+# macvlan creation is now persistent device configuration, not an ifup side effect.
+exit 0

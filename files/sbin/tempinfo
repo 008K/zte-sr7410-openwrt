@@ -1,0 +1,6 @@
+#!/bin/sh
+if [ -r /sys/class/thermal/thermal_zone0/temp ]; then
+	awk '{printf "%.1f°C", $1/1000}' /sys/class/thermal/thermal_zone0/temp
+else
+	printf "N/A"
+fi

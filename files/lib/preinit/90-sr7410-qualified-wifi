@@ -1,0 +1,11 @@
+# SR7410 kernel/module pairing after persistent B overlay pivot.
+# Preserve B data but prevent its old ath12k file from shadowing this image.
+sr7410_bind_qualified_wifi() {
+ [ "$(uname -r)" = "6.18.38+" ] || { echo "SR7410 kernel/module version mismatch" >&2; exit 1; }
+ case "$(uname -v)" in '#2258 '*) ;; *) echo "SR7410 feature kernel build mismatch" >&2; exit 1 ;; esac
+ [ -f /rom/lib/modules/6.18.38+/ath12k.ko ] || { echo "SR7410 ROM module missing" >&2; exit 1; }
+ got=$(sha256sum /rom/lib/modules/6.18.38+/ath12k.ko); got=${got%% *}
+ [ "$got" = "8d132d9d9b26b4b421359d82908f0b9f92cf08d5e30e21d5367ea7d0c0e9ad84" ] || { echo "SR7410 ROM module digest mismatch" >&2; exit 1; }
+ mount --bind /rom/lib/modules/6.18.38+/ath12k.ko /lib/modules/6.18.38+/ath12k.ko || exit 1
+}
+boot_hook_add preinit_main sr7410_bind_qualified_wifi

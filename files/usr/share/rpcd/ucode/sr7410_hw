@@ -1,0 +1,356 @@
+'use strict';
+
+import { access, open, popen, glob, lsdir, readfile, readlink, basename } from 'fs';
+import { cursor } from 'uci';
+import { connect } from 'ubus';
+
+function rtxt(path) {
+	let s = readfile(path);
+	return s != null ? trim(s) : '';
+}
+
+function rcmd(cmd) {
+	let fd = popen(cmd, 'r');
+	if (!fd)
+		return '';
+	let out = fd.read('all') || '';
+	fd.close();
+	return out;
+}
+
+function get_cpu_info() {
+	let temp_raw = rtxt('/sys/class/thermal/thermal_zone0/temp');
+	let temp_c = length(temp_raw) ? (+temp_raw / 1000.0) : null;
+	let cur_khz = +rtxt('/sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq');
+	let max_khz = +rtxt('/sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq');
+	let min_khz = +rtxt('/sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq');
+	let gov = rtxt('/sys/devices/system/cpu/cpufreq/policy0/scaling_governor');
+
+	return {
+		model: 'ZTE ZX279133 (双核 ARM Cortex-A53)',
+		temp_c: temp_c != null ? sprintf('%.1f', temp_c) : null,
+		temp_mc: length(temp_raw) ? +temp_raw : null,
+		cur_mhz: cur_khz > 0 ? int(cur_khz / 1000) : null,
+		max_mhz: max_khz > 0 ? int(max_khz / 1000) : null,
+		min_mhz: min_khz > 0 ? int(min_khz / 1000) : null,
+		governor: length(gov) ? gov : 'unknown'
+	};
+}
+
+function get_radio_live(ifname, uci_rxant) {
+	if (!access(`/sys/class/net/${ifname}`))
+		return { iface: ifname, up: false };
+
+	let info = rcmd(`iw dev ${ifname} info 2>/dev/null`);
+	let m_ch = match(info, /channel\s+(\d+)\s+\((\d+)\s*MHz\),\s*width:\s*([0-9]+\s*MHz)/);
+	let m_tx = match(info, /txpower\s+([0-9.]+)\s*dBm/);
+
+	let sta_out = rcmd(`iw dev ${ifname} station dump 2>/dev/null`);
+	let clients = 0;
+	for (let line in split(sta_out, '\n')) {
+		if (index(line, 'Station ') === 0)
+			clients++;
+	}
+
+	let noise = null;
+	let iw_out = rcmd(`iwinfo ${ifname} info 2>/dev/null`);
+	let m_noise = match(iw_out, /Noise:\s*(-?\d+)\s*dBm/);
+	if (m_noise)
+		noise = +m_noise[1];
+	let m_mode = match(iw_out, /HT Mode:\s*(\S+)/);
+
+	return {
+		iface: ifname,
+		up: true,
+		channel: m_ch ? +m_ch[1] : null,
+		freq_mhz: m_ch ? +m_ch[2] : null,
+		width: m_ch ? m_ch[3] : null,
+		htmode: m_mode ? m_mode[1] : null,
+		txpower_dbm: m_tx ? sprintf('%.1f', +m_tx[1]) : null,
+		noise_dbm: noise,
+		clients: clients,
+		rxantenna: uci_rxant || null
+	};
+}
+
+function get_wifi_info(u) {
+	let pci_count = 0;
+	let pci_list = [];
+	let devs = lsdir('/sys/bus/pci/devices') || [];
+	for (let d in sort(devs)) {
+		let vend = rtxt(`/sys/bus/pci/devices/${d}/vendor`);
+		let devid = rtxt(`/sys/bus/pci/devices/${d}/device`);
+		if (vend == '0x17cb' && devid == '0x1109') {
+			pci_count++;
+			let drv = readlink(`/sys/bus/pci/devices/${d}/driver`);
+			push(pci_list, {
+				slot: d,
+				id: '17cb:1109',
+				driver: drv ? basename(drv) : 'ath12k_pci'
+			});
+		}
+	}
+
+	let mem_mode = rtxt('/sys/module/ath12k/parameters/sr7410_mem_mode');
+	let rxant_2g = u.get('wireless', 'radio1', 'rxantenna') || '';
+	let radio5g = null;
+	let radio2g = null;
+
+	let net_devs = sort(lsdir('/sys/class/net') || []);
+	for (let ifname in net_devs) {
+		if (!match(ifname, /^phy\d+-ap\d+$/))
+			continue;
+		let r = get_radio_live(ifname, null);
+		if (!r || !r.up || !r.freq_mhz)
+			continue;
+		if (r.freq_mhz >= 5000 && !radio5g) {
+			radio5g = r;
+		} else if (r.freq_mhz < 3000 && !radio2g) {
+			r.rxantenna = rxant_2g || null;
+			radio2g = r;
+		}
+	}
+
+	if (!radio5g)
+		radio5g = { iface: '5g', up: false };
+	if (!radio2g)
+		radio2g = { iface: '2g', up: false };
+
+	return {
+		chip: `${pci_count > 0 ? pci_count + 'x ' : ''}Qualcomm QCN6224 (PCIe Wi-Fi 7, 17cb:1109)`,
+		driver: 'ath12k_pci',
+		mem_profile: mem_mode == '1' ? '512M 低内存档位 (mem_mode=1)' : `默认档位 (mem_mode=${mem_mode || '0'})`,
+		pci_count: pci_count,
+		pci_devs: pci_list,
+		radio5g: radio5g,
+		radio2g: radio2g
+	};
+}
+
+function get_eth_info(u) {
+	let phy_2p5g = 0;
+	let phy_1g = 0;
+	let mdio_devs = lsdir('/sys/bus/mdio_bus/devices') || [];
+	for (let d in mdio_devs) {
+		let pid = rtxt(`/sys/bus/mdio_bus/devices/${d}/phy_id`);
+		if (pid == '0x001cc849')
+			phy_2p5g++;
+		else if (pid == '0x84b95032')
+			phy_1g++;
+	}
+
+	let port_defs = [
+		{ dev: 'eth0', label: 'WAN (2.5G)' },
+		{ dev: 'lan1', label: 'LAN1 (2.5G)' },
+		{ dev: 'lan-cpu0', label: 'LAN2 (1G)' },
+		{ dev: 'lan-cpu2', label: 'LAN3 (1G)' },
+		{ dev: 'lan-cpu1', label: 'LAN4 (1G)' }
+	];
+	let ports = [];
+	for (let pd in port_defs) {
+		let carrier = rtxt(`/sys/class/net/${pd.dev}/carrier`) == '1';
+		let speed = +rtxt(`/sys/class/net/${pd.dev}/speed`);
+		let duplex = rtxt(`/sys/class/net/${pd.dev}/duplex`);
+		push(ports, {
+			dev: pd.dev,
+			label: pd.label,
+			up: carrier,
+			speed: (carrier && speed > 0) ? speed : 0,
+			duplex: carrier ? duplex : ''
+		});
+	}
+
+	let wan_proto = u.get('network', 'wan', 'proto') || 'unknown';
+	let wan_dev = u.get('network', 'wan', 'device') || 'eth0';
+	let bus = connect();
+	let wan_st = bus ? (bus.call('network.interface.wan', 'status') || {}) : {};
+	if (bus)
+		bus.disconnect();
+
+	return {
+		soc_mac: 'ZTE ZX279133 片内以太网 (2x XMAC 2.5G + 4x SMAC 1G)',
+		phy_2p5g: `${phy_2p5g > 0 ? phy_2p5g : 2}x Realtek RTL8221B-VB-CG (2.5Gbps PHY, 0x001cc849)`,
+		phy_1g: `${phy_1g > 0 ? phy_1g : 4}x 内置千兆 GEPHY (0x84b95032)`,
+		wan_proto: wan_proto,
+		wan_dev: wan_dev,
+		wan_l3: wan_st.l3_device || wan_dev,
+		wan_up: !!wan_st.up,
+		ports: ports
+	};
+}
+
+function get_offload_info(u) {
+	let fw_sw = false;
+	let fw_hw = false;
+	u.foreach('firewall', 'defaults', (s) => {
+		fw_sw = (s.flow_offloading == '1');
+		fw_hw = (s.flow_offloading_hw == '1');
+	});
+
+	let oc_en = (u.get('openclash', 'config', 'enable') == '1');
+	let oc_mode = u.get('openclash', 'config', 'en_mode') || '';
+	let wan_proto = u.get('network', 'wan', 'proto') || '';
+
+	// Parse NPU debugfs & dynamic WAN PPU engines
+	let fp = rtxt('/sys/kernel/debug/zx279133-flow-ports');
+	let npu_prepared = index(fp, 'prepared 1') >= 0;
+	let npu_fault = index(fp, 'fault 0') < 0 && length(fp) > 0;
+	let npu_native = index(fp, 'native 1') >= 0;
+	let m_wpc = match(fp, /wan_pc\s+(\d+)/);
+	let wan_pc = m_wpc ? +m_wpc[1] : null;
+	let wan_ports_live = rtxt('/sys/devices/platform/soc/19000000.ethernet/wan_ports');
+	let wan_engines = [];
+	for (let ln in split(fp, '\n')) {
+		let mp = match(ln, /^dev\s+(\S+)\s+engine\s+WAN\s+ppu\s+(\d+)/);
+		if (mp)
+			push(wan_engines, `${mp[1]}(PPU${mp[2]})`);
+	}
+
+	let flows_txt = readfile('/sys/kernel/debug/zx279133-flows') || '';
+	let flow_lines = split(flows_txt, '\n');
+	let hdr = length(flow_lines) ? flow_lines[0] : '';
+	let m_ok = match(hdr, /ok\s+(\d+)/);
+	let m_rej = match(hdr, /reject\s+(\d+)/);
+	let m_rep = match(hdr, /replace\s+(\d+)/);
+	let m_err = match(hdr, /last_errno\s+(-?\d+)/);
+
+	let active_hw_flows = 0;
+	let active_pppoe_flows = 0;
+	let hw_packets = 0;
+	let hw_bytes = 0;
+	for (let i = 1; i < length(flow_lines); i++) {
+		let ln = trim(flow_lines[i]);
+		if (length(ln) && index(ln, 'host ') !== 0) {
+			active_hw_flows++;
+			if (index(ln, 'pppoe 1') >= 0)
+				active_pppoe_flows++;
+			let mpk = match(ln, /packets\s+(\d+)\s+bytes\s+(\d+)/);
+			if (mpk) {
+				hw_packets += +mpk[1];
+				hw_bytes += +mpk[2];
+			}
+		}
+	}
+
+	// Parse live nft flowtable
+	let ft_out = rcmd('nft list flowtables 2>/dev/null');
+	let ft_active = index(ft_out, 'flowtable ft') >= 0;
+	let ft_hw_flag = index(ft_out, 'flags offload') >= 0;
+	let m_devs = match(ft_out, /devices\s*=\s*\{\s*([^}]+)\s*\}/);
+	let ft_devs_str = m_devs ? replace(trim(m_devs[1]), /"/g, '') : '';
+	let wifi_sw_covered = ft_active && (index(ft_devs_str, 'br-lan') >= 0 || index(ft_devs_str, 'phy0-ap0') >= 0);
+
+	// Parse conntrack [OFFLOAD] count & bytes directly without shell fork
+	let ct_total = 0;
+	let ct_offload = 0;
+	let offload_bytes = 0;
+	let ct_fd = open('/proc/net/nf_conntrack', 'r');
+	if (ct_fd) {
+		for (let line = ct_fd.read('line'); length(line); line = ct_fd.read('line')) {
+			ct_total++;
+			if (index(line, '[OFFLOAD]') >= 0) {
+				ct_offload++;
+				// Sum both directions bytes=...
+				let rest = line;
+				for (let k = 0; k < 2; k++) {
+					let mb = match(rest, /bytes=(\d+)/);
+					if (!mb)
+						break;
+					offload_bytes += +mb[1];
+					let pos = index(rest, mb[0]);
+					rest = substr(rest, pos + length(mb[0]));
+				}
+			}
+		}
+		ct_fd.close();
+	}
+
+	let wan_dev_rps = u.get('network', 'wan', 'device') || 'eth0';
+	let tcp_cca = rtxt('/proc/sys/net/ipv4/tcp_congestion_control') || 'cubic';
+	let qdisc = rtxt('/proc/sys/net/core/default_qdisc') || 'fq_codel';
+	let rps_lan1 = rtxt(`/sys/class/net/${wan_dev_rps}/queues/rx-0/rps_cpus`);
+	let rfs_lan1 = rtxt(`/sys/class/net/${wan_dev_rps}/queues/rx-0/rps_flow_cnt`);
+	let rps_wifi = rtxt('/sys/class/net/phy0-ap0/queues/rx-0/rps_cpus');
+
+	let npu_state = 'disabled';
+	let npu_reason = '未开启硬件流表卸载';
+	if (!npu_prepared || npu_fault) {
+		npu_state = 'error';
+		npu_reason = 'NPU 驱动未就绪或异常';
+	} else if (ft_hw_flag && active_hw_flows > 0) {
+		npu_state = 'active';
+		npu_reason = active_pppoe_flows > 0
+			? `已生效（硬件卸载 ${active_hw_flows} 条流，含 PPPoE ${active_pppoe_flows} 条）`
+			: `已生效（当前硬件卸载 ${active_hw_flows} 条流）`;
+	} else if (ft_hw_flag) {
+		npu_state = 'standby';
+		npu_reason = '已启用并待命（支持单/双 WAN 及 PPPoE/IPv4/IPv6 有线流硬件卸载）';
+	} else if (oc_en) {
+		npu_state = 'bypassed';
+		npu_reason = `硬件就绪 · 当前使用软件流表（可在防火墙/TurboACC 开启硬件卸载）`;
+	} else {
+		npu_state = 'bypassed';
+		npu_reason = '硬件就绪 · 当前使用软件流表（支持一键开启 PPPoE / 双 WAN NPU 硬加速）';
+	}
+
+	return {
+		npu: {
+			prepared: npu_prepared,
+			fault: npu_fault,
+			native: npu_native,
+			hw_cfg: fw_hw,
+			hw_flag_live: ft_hw_flag,
+			state: npu_state,
+			reason: npu_reason,
+			wan_engines: wan_engines,
+			wan_ports: wan_ports_live,
+			wan_pc: wan_pc,
+			active_flows: active_hw_flows,
+			pppoe_flows: active_pppoe_flows,
+			hw_packets: hw_packets,
+			hw_bytes: hw_bytes,
+			tc_replace: m_rep ? +m_rep[1] : 0,
+			tc_ok: m_ok ? +m_ok[1] : 0,
+			tc_reject: m_rej ? +m_rej[1] : 0,
+			last_errno: m_err ? +m_err[1] : 0
+		},
+		sw: {
+			sw_cfg: fw_sw,
+			ft_active: ft_active,
+			ft_devices: ft_devs_str,
+			wifi_covered: wifi_sw_covered,
+			offload_flows: ct_offload,
+			total_flows: ct_total,
+			offload_bytes: offload_bytes,
+			tcp_cca: tcp_cca,
+			qdisc: qdisc,
+			rps_dualcore: (rps_lan1 == '3' && rps_wifi == '3'),
+			rfs_cnt: +rfs_lan1,
+			openclash_enabled: oc_en,
+			openclash_mode: oc_mode
+		}
+	};
+}
+
+const methods = {
+	status: {
+		call: function() {
+			let u = cursor();
+			u.load('network');
+			u.load('wireless');
+			u.load('firewall');
+			u.load('openclash');
+
+			let off = get_offload_info(u);
+			return {
+				cpu: get_cpu_info(),
+				wifi: get_wifi_info(u),
+				ethernet: get_eth_info(u),
+				npu: off.npu,
+				sw_offload: off.sw
+			};
+		}
+	}
+};
+
+return { 'luci.sr7410-hw': methods };

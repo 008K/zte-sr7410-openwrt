@@ -1,0 +1,17 @@
+#!/bin/sh
+. /lib/functions/uci-defaults.sh
+board_config_update
+json_select network
+json_select lan
+json_add_array ports
+json_add_string "" "lan1"
+json_add_string "" "lan-cpu0"
+json_add_string "" "lan-cpu2"
+json_add_string "" "lan-cpu1"
+json_close_array
+json_select ..
+json_select wan
+json_add_string device "eth0"
+json_select ..
+json_select ..
+board_config_flush

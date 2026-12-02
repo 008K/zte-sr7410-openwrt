@@ -1,0 +1,44 @@
+#!/bin/sh /etc/rc.common
+# Flowtable fastpath must not silently bypass QoS, TUN proxy, or multi-WAN policy.
+# Note: With ZX279133 dynamic PPU5/PPU6 WAN switching, both IPoE and PPPoE
+# single/dual-WAN hardware offload are supported natively. OpenClash
+# Redirect/TProxy intercepts proxy traffic in prerouting before chain forward,
+# so direct traffic can safely use software or hardware flowtable offload.
+START=99
+USE_PROCD=1
+
+apply_guard() {
+	[ -x /usr/libexec/zx279133-wan-ports ] && /usr/libexec/zx279133-wan-ports >/dev/null 2>&1 || true
+
+	disable_all=0
+	for cfg in sqm qos eqos mwan3; do
+		uci -q show "$cfg" | grep -Eq "\.(enable|enabled)='1'$" && disable_all=1
+	done
+	if [ "$(uci -q get openclash.config.enable)" = "1" ]; then
+		oc_mode="$(uci -q get openclash.config.en_mode)"
+		case "$oc_mode" in
+			*tun*) disable_all=1 ;;
+		esac
+	fi
+
+	changed=0
+	if [ "$disable_all" = 1 ]; then
+		for key in flow_offloading flow_offloading_hw; do
+			[ "$(uci -q get firewall.@defaults[0].$key)" = "0" ] && continue
+			uci set firewall.@defaults[0].$key='0'
+			changed=1
+		done
+	fi
+	[ "$changed" = 1 ] || return 0
+	uci commit firewall
+	fw4 check || return 1
+	fw4 reload
+	if [ "$(uci -q get openclash.config.enable)" = "1" ] && [ -x /etc/init.d/openclash ]; then
+		/etc/init.d/openclash reload "firewall" >/dev/null 2>&1 || true
+	fi
+	logger -t sr7410-feature-guard "Applied offload policy (disable_all=$disable_all)"
+}
+
+start_service() { apply_guard; }
+reload_service() { apply_guard; }
+service_triggers() { procd_add_reload_trigger sqm qos eqos mwan3 openclash network firewall; }

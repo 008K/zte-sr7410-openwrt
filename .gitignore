@@ -1,0 +1,16 @@
+# Local build / private firmware images & backups
+*.raw
+*.squashfs
+*.fit
+*.itb
+*.img
+*.ko
+*.o
+*.dtb
+*private*
+*backup*
+*.log
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

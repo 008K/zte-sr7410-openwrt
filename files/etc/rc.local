@@ -1,0 +1,3 @@
+#!/bin/sh
+# No address loop, firewall shutdown, watchdog MMIO or beacon in RAM test.
+exit 0

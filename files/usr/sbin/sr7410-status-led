@@ -1,0 +1,52 @@
+#!/bin/sh
+set -e
+[ "$(cat /proc/device-tree/model)" = 'ZTE SR7410' ] || exit 1
+LOCK=/var/run/sr7410-status-led.lock
+rm -rf "$LOCK" 2>/dev/null || true
+mkdir "$LOCK" 2>/dev/null || exit 1
+STATE=/var/run/sr7410-status-led.state
+echo boot > "$STATE"
+/usr/sbin/sr7410-ledgpio "$STATE" &
+OWNER=$!
+cleanup() {
+    trap - EXIT INT TERM
+    kill -TERM "$OWNER" 2>/dev/null || true
+    wait "$OWNER" 2>/dev/null || true
+    rm -f "$STATE"
+    rmdir "$LOCK" 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+. /usr/share/libubox/jshn.sh
+bad=0
+while kill -0 "$OWNER" 2>/dev/null; do
+    status="$(ubus call network.interface.wan status 2>/dev/null || echo '{}')"
+    up=''; l3_device=''
+    json_load "$status" || true
+    json_get_vars up l3_device || true
+    ok=0
+    if [ "$up" = 1 ] && [ -n "$l3_device" ]; then
+        gw="$(ip -4 route show default dev "$l3_device" 2>/dev/null | awk '/via/ {print $3; exit}')"
+        for target in 223.5.5.5 119.29.29.29 "$gw"; do
+            [ -n "$target" ] || continue
+            if ping -c 1 -W 1 -I "$l3_device" "$target" >/dev/null 2>&1; then
+                ok=1
+                break
+            fi
+        done
+    fi
+    if [ "$ok" = 1 ]; then
+        bad=0
+        echo white > "$STATE"
+    elif [ "$up" = 1 ]; then
+        bad=$((bad+1))
+        if [ "$bad" -lt 3 ]; then
+            echo boot > "$STATE"
+        else
+            echo red > "$STATE"
+        fi
+    else
+        echo boot > "$STATE"
+    fi
+    sleep 3
+done
+exit 1
