@@ -148,7 +148,7 @@ Kernel `#2258` 已将内核网络设备命名与路由器背面物理丝印 **10
 ### 简明操作流程
 
 1. **串口接线（不接 VCC！）**：路由器断电，连接 `GND`、`TX`、`RX` 至 USB-TTL（波特率 `115200 8N1` 无流控）；电脑网线连路由器 LAN2，电脑静态 IP 设为 `192.168.5.126/24` 并启动 TFTP 服务（如 Tftpd64），放入 `B-kernel-2258.bin`、`B-root-2258-V5R10.bin`、`B-header-LAST-2258-V5R10.bin`。
-2. **进入 U-Boot**：路由器上电，看到 `*** Press 1 means entering boot mode***` 时立刻按 `1`（如有 `Please:` 提示输入对应口令），进入 `=> ` 提示符。
+2. **进入 U-Boot**：路由器上电，看到 `*** Press 1 means entering boot mode***` 时立刻按 `1`；若提示 `Please:`，输入控制台口令 **`5cE080@fyBD`** 回车，进入 `=> ` 提示符。
 3. **TFTP 下载到 RAM 并核对 CRC32**：
    ```text
    setenv ipaddr 192.168.5.1

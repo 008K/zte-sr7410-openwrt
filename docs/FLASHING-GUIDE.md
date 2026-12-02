@@ -65,7 +65,7 @@
    ```text
    *** Press 1 means entering boot mode***
    ```
-4. 若你的 U-Boot 固件提示 `Please:`，请输入对应版本的 U-Boot 控制台口令回车；随后即可进入 U-Boot 提示符 `=> `。
+4. 若 U-Boot 提示 `Please:`，请输入控制台口令 **`5cE080@fyBD`** 并回车；校验通过后即可进入 U-Boot 提示符 `=> `。
 
 ### 步骤 2：检查坏块并记录原厂保护区 CRC32
 
