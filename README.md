@@ -12,6 +12,7 @@
 
 ## 目录
 
+- [实机运行截图](#实机运行截图)
 - [默认访问地址与密码（刷机后必看）](#默认访问地址与密码刷机后必看)
 - [硬件规格与实测支持状态](#硬件规格与实测支持状态)
 - [物理网口与系统接口映射](#物理网口与系统接口映射)
@@ -21,6 +22,32 @@
 - [仓库目录结构](#仓库目录结构)
 - [校验清单与版本历史](#校验清单与版本历史)
 - [致谢与声明](#致谢与声明)
+
+---
+
+## 实机运行截图
+
+以下为中兴 SR7410 实机刷入 **ImmortalWrt 25.12.1 + Kernel `#2258` / RootFS `V5R10`** 后的运行实拍（Argon 暗色主题）：
+
+### 1. 系统概览与硬件芯片 / NPU 流表加速监控
+实时展示 ZX279133 双核主频（`1.40 GHz`）与温度（`41.5 °C`）、双 `QCN6224` Wi-Fi 7 无线与 512M 低内存档位、双 2.5G + 千兆网口、以及 **ZX279133 原生 NPU 硬件流表卸载实时命中状态**。
+
+![系统概览与硬件芯片及NPU加速状态](docs/images/01-overview-hw-npu.png)
+
+### 2. 内存占用、持久化存储、五口物理丝印状态与 IPv4/IPv6 双栈
+启用 `ath12k` 512M 内存档位后系统可用内存充裕（`550+ MiB / 947 MiB` 可用）；五口状态与机身物理丝印（`WAN 2.5G` / `LAN1 2.5G` / `LAN2~LAN4`）完全一致，IPv4 与 IPv6 双栈正常工作。
+
+![内存存储五口状态与双栈网络](docs/images/02-memory-ports-network.png)
+
+### 3. 双频 Wi-Fi 7（5GHz EHT160 + 2.4GHz EHT20）多终端稳定并发
+双频 Wi-Fi 7 稳定运行，5GHz 无线高速连接且 2.4GHz 多台 IoT/智能家居终端同时稳定在线。
+
+![双频Wi-Fi7无线状态与已连接终端](docs/images/03-wifi7-dualband-stations.png)
+
+### 4. Turbo ACC 网络加速（ZTE NPU 硬加速开关）与特色功能菜单
+支持在 LuCI 中一键配置软件 Flow Offload、**ZTE NPU 硬件加速** 与 BBR，并内置中兴组网（ZTE EasyMesh）、多线多拨（SyncDial）、MultiWAN 管理器、SQM/QoS 等完整功能。
+
+![TurboACC网络加速与特色功能菜单](docs/images/04-turboacc-npu-menu.png)
 
 ---
 
@@ -224,7 +251,8 @@ Kernel `#2258` 已将内核网络设备命名与路由器背面物理丝印 **10
 │   └── validate_fit.py                # 严格只读 FIT/FDT 校验门禁
 └── docs/
     ├── FLASHING-GUIDE.md              # 详细刷机、首次配置、升级与救砖回滚手册
-    └── CHANGELOG.md                   # V5 → V5R10 (#2256 → #2258) 完整变更记录
+    ├── CHANGELOG.md                   # V5 → V5R10 (#2256 → #2258) 完整变更记录
+    └── images/                        # 实机 LuCI 运行与功能展示截图
 ```
 
 ---

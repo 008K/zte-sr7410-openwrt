@@ -12,3 +12,4 @@
 *.md text eol=lf
 *.bin binary
 *.lmo binary
+*.png binary
