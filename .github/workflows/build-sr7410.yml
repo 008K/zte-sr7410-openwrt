@@ -1,0 +1,243 @@
+name: SR7410 firmware
+
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: "Full build (unchecked: DTB and overlay checks only)"
+        type: boolean
+        default: false
+      kernel_repository:
+        description: "Prepared SR7410 Linux repository (owner/repo)"
+        type: string
+        required: false
+      kernel_commit:
+        description: "Full 40-character commit SHA of prepared Linux 6.18.38"
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: Check board DTB and userspace overlay
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends device-tree-compiler
+
+          mkdir -p dist
+          dtc -I dts -O dtb \
+            -o dist/sr7410-persistent-bdata.dtb dts/sr7410-persistent-bdata.dts
+
+          dtb=dist/sr7410-persistent-bdata.dtb
+          test "$(fdtget "$dtb" / model)" = "ZTE SR7410"
+          parts=/soc/spi@10d0f000/flash@0/partitions
+          for addr in 0 100000 200000 400000 600000 800000 5800000; do
+            fdtget "$dtb" "$parts/partition@$addr" read-only >/dev/null
+          done
+          test "$(fdtget -t x "$dtb" "$parts/partition@9400000" reg)" = "9400000 1400000"
+
+          overlay_test="$(mktemp -d)"
+          sh scripts/apply_overlay.sh "$overlay_test"
+
+      - name: Check full-build inputs
+        if: ${{ inputs.build }}
+        shell: bash
+        env:
+          KERNEL_REPOSITORY: ${{ inputs.kernel_repository }}
+          KERNEL_COMMIT: ${{ inputs.kernel_commit }}
+        run: |
+          [[ "$KERNEL_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || {
+            echo "::error::Provide kernel_repository as owner/repo"; exit 1;
+          }
+          [[ "$KERNEL_COMMIT" =~ ^[0-9a-fA-F]{40}$ ]] || {
+            echo "::error::Provide the full kernel commit SHA"; exit 1;
+          }
+          for config in configs/sr7410-build.config configs/sr7410-kernel.config; do
+            if [[ ! -s "$config" ]]; then
+              echo "::error file=$config::Missing SR7410 build configuration"
+              exit 1
+            fi
+          done
+
+      - name: Check out ImmortalWrt baseline
+        if: ${{ inputs.build }}
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          repository: cnjn/immortalwrt
+          ref: 1b50aaf4ed9cf042df6207564555b244d6ced517
+          path: immortalwrt
+          persist-credentials: false
+
+      - name: Check out prepared SR7410 kernel
+        if: ${{ inputs.build }}
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          repository: ${{ inputs.kernel_repository }}
+          ref: ${{ inputs.kernel_commit }}
+          path: linux
+          persist-credentials: false
+
+      - name: Install full-build dependencies
+        if: ${{ inputs.build }}
+        shell: bash
+        run: |
+          sudo apt-get install -y --no-install-recommends \
+            build-essential bison flex gawk gettext git curl file cpio rsync \
+            libncurses-dev libssl-dev libelf-dev zlib1g-dev libzstd-dev \
+            python3 python3-setuptools python3-pyelftools pkg-config unzip \
+            xsltproc swig zstd xz-utils squashfs-tools clang llvm dwarves kmod
+
+      - name: Build kernel, modules and RootFS
+        if: ${{ inputs.build }}
+        working-directory: immortalwrt
+        shell: bash
+        run: |
+          src="$GITHUB_WORKSPACE"
+          linux="$src/linux"
+          test "$(make -s -C "$linux" kernelversion)" = "6.18.38"
+
+          for header in zx279133-two-x1-phy.h zx279133-pcie-shared.h zx279133-msi-parent.h; do
+            path="$linux/drivers/pci/controller/dwc/$header"
+            if [[ ! -s "$path" ]]; then
+              echo "::error::Prepared kernel is missing $header"
+              exit 1
+            fi
+          done
+
+          cp -a "$src/kernel-sources/drivers/." "$linux/drivers/"
+          mkdir -p "$linux/firmware" env
+          cp -a "$src/kernel-sources/firmware/." "$linux/firmware/"
+          sed '/^CONFIG_EXTRA_FIRMWARE_DIR=/d' \
+            "$src/configs/sr7410-kernel.config" > env/kernel-config
+          printf '\nCONFIG_EXTRA_FIRMWARE_DIR="firmware"\n' >> env/kernel-config
+
+          # This baseline also targets SR1010. Build its packages and kernel
+          # infrastructure, but disable its unrelated vendor-format images.
+          sed -i 's/IMAGES := sysupgrade.bin sysupgrade-stock-uboot.bin/IMAGES :=/' \
+            target/linux/zte/image/Makefile
+
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+          sed -E '/CONFIG_EXTERNAL_KERNEL_TREE/d; /CONFIG_SR1010_VENDOR_TEMPLATE/d' \
+            "$src/configs/sr7410-build.config" > .config
+          printf '\nCONFIG_EXTERNAL_KERNEL_TREE="%s"\n' "$linux" >> .config
+          printf '\n' >> .config
+          cat "$src/configs/sr7410-packages.config" >> .config
+          make defconfig
+
+          grep -Fx 'CONFIG_TARGET_zte_zx279133=y' .config
+          grep -Fx "CONFIG_EXTERNAL_KERNEL_TREE=\"$linux\"" .config
+          grep -Fx 'CONFIG_TARGET_ROOTFS_SQUASHFS=y' .config
+          if grep -Fxq 'CONFIG_TARGET_ROOTFS_INITRAMFS=y' .config ||
+             grep -Eq '^CONFIG_PACKAGE_kmod-ath12k=[ym]$' .config; then
+            echo "::error::Use a non-initramfs config with the patched in-tree ATH12K module"
+            exit 1
+          fi
+
+          make -j"$(nproc)" download
+          make -j"$(nproc)" BUILD_LOG=1 V=s
+
+          root="$(make -s val.TARGET_DIR)"
+          toolchain="$(make -s val.TOOLCHAIN_DIR)"
+          cross="$(make -s val.TARGET_CROSS)"
+          out="$src/dist"
+
+          test -x "$root/sbin/init"
+          test -s "$linux/drivers/pci/controller/dwc/pcie-zx279133.o"
+          test -s "$linux/drivers/pci/controller/dwc/zx279133-pcie-shared.o"
+          cp "$linux/arch/arm64/boot/Image" "$out/Image"
+          cp "$linux/Module.symvers" "$out/Module.symvers"
+
+          sh "$src/scripts/apply_overlay.sh" "$root"
+          install -d -m755 "$root/usr/sbin"
+          STAGING_DIR="$(make -s val.STAGING_DIR)" \
+            "$toolchain/bin/${cross}gcc" -O2 -Wall -Wextra -s \
+            "$src/src/ledgpio/ledgpio.c" -o "$root/usr/sbin/sr7410-ledgpio"
+
+          release="$(cat "$linux/include/config/kernel.release")"
+          ath12k="$linux/drivers/net/wireless/ath/ath12k/ath12k.ko"
+          vermagic="$(modinfo -F vermagic "$ath12k")"
+          test "${vermagic%% *}" = "$release"
+          install -Dm644 "$ath12k" "$root/lib/modules/$release/ath12k.ko"
+
+          mksquashfs "$root" "$out/sr7410-rootfs.squashfs" \
+            -comp xz -b 131072 -all-time 0 -mkfs-time 0 \
+            -no-xattrs -nopad -noappend -all-root
+          unsquashfs -s "$out/sr7410-rootfs.squashfs"
+
+          {
+            printf 'Overlay: '; git -C "$src" rev-parse HEAD
+            printf 'ImmortalWrt: '; git rev-parse HEAD
+            printf 'Linux: '; git -C "$linux" rev-parse HEAD
+            printf 'Kernel release: %s\n' "$release"
+            printf 'Built ath12k SHA256: %s\n' "$(sha256sum "$ath12k" | cut -d' ' -f1)"
+            ./scripts/feeds list -fs
+          } > "$out/build-info.txt"
+
+      - name: Pack and verify the candidate FIT
+        if: ${{ inputs.build }}
+        working-directory: dist
+        shell: bash
+        run: |
+          PYTHONPATH="$GITHUB_WORKSPACE/scripts" python3 - <<'PY'
+          from pathlib import Path
+          import lzma
+          import struct
+          import zlib
+
+          import mkfit_lzma
+          import validate_fit as gate
+
+          image = Path("Image").read_bytes()
+          dtb = Path("sr7410-persistent-bdata.dtb").read_bytes()
+          gate.parse_fdt(dtb)
+
+          packed = lzma.compress(image, format=lzma.FORMAT_ALONE, filters=[
+              {"id": lzma.FILTER_LZMA1, "dict_size": 16 << 20,
+               "lc": 4, "lp": 0, "pb": 2},
+          ])
+          packed = packed[:5] + struct.pack("<Q", len(image)) + packed[13:]
+          fit = mkfit_lzma.build(packed, dtb, zlib.crc32(image))
+          props, _ = gate.parse_fdt(fit)
+          config = "/configurations/conf-1:"
+          gate.need(gate.string(props, "/configurations:default") == "conf-1", "Wrong FIT default")
+          gate.need(gate.string(props, config + "kernel") == "kernel-1", "Wrong kernel binding")
+          gate.need(gate.string(props, config + "fdt") == "fdt-1", "Wrong DTB binding")
+          kernel = "/images/kernel-1:"
+          fdt = "/images/fdt-1:"
+          gate.need(lzma.decompress(props[kernel + "data"], format=lzma.FORMAT_ALONE)
+                    == image, "FIT kernel round-trip failed")
+          gate.need(props[fdt + "data"] == dtb, "FIT DTB round-trip failed")
+          load = gate.word(props, kernel + "load")
+          runtime = gate.arm64_runtime_reservation(image, load)
+          gate.need(int(runtime["end"], 16) <= gate.word(props, fdt + "load"),
+                    "Decompressed kernel overlaps the DTB")
+          gate.need(len(fit) <= 0x520000, "Plain FIT exceeds SR7410 B kernel partition")
+          rootfs = Path("sr7410-rootfs.squashfs")
+          aligned = (rootfs.stat().st_size + 0x1ffff) & ~0x1ffff
+          gate.need(0 < aligned <= 0x3540000, "RootFS exceeds B partition after alignment")
+          Path("sr7410-candidate.itb").write_bytes(fit)
+          PY
+
+          sha256sum Image Module.symvers sr7410-persistent-bdata.dtb \
+            sr7410-rootfs.squashfs sr7410-candidate.itb build-info.txt > SHA256SUMS
+
+      - name: Upload build candidate
+        if: ${{ inputs.build }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sr7410-candidate-${{ github.run_number }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
