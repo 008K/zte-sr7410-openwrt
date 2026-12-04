@@ -17,6 +17,10 @@
   - 同步更新 `scripts/apply_overlay.sh`（为 `sr7410-switch-stock`、`80_mount_root`、`sr7410_system`、`uci.uc`、`switch-stock.js` 及菜单/ACL 配置施加权限与语法门禁，并预置 `etc/rc.d/S99syncdial -> ../init.d/syncdial` 以确保 `ucitrack` 开机自动注册多拨重载触发器），并归档 `MANIFEST-V5R13-2258.json` 与实机 LuCI 截图 `docs/images/06-switch-stock-luci.png`。
 - **默认 DHCP 抗干扰修复**（`files/etc/config/dhcp`）：
   - 在 `config dhcp 'lan'` 中启用 `option force '1'`，避免 `br-lan` 存在 `zmesh0` 或上游同网段广播时 `dnsmasq` 拒绝提供 DHCPv4 地址。
+- **PPPoE `wan_6` 死循环占满 CPU 修复**（`files/lib/netifd/proto/ppp.sh`）：
+  - 移除 `ipv6=auto` 时自动设置 `autoipv6=1`（防止 `ppp6-up` 动态新建 `wan_6` 并在 `dhcpv6.sh` 中陷入 `ubus error: Invalid argument` 死循环），统一复用静态 `wan6` 接口。
+- **OpenClash 代理设置优化与流表兼容**（`files/etc/init.d/sr7410-feature-guard`）：
+  - 在 OpenClash 启用时自动关闭 `flow_offloading_hw`（保留软件流表卸载，TUN 模式全关）防止 NPU 硬件流表绕过 OpenClash 规则；并在 `ipv6_enable != 1` 时自动启用 `filter_aaaa_dns='1'`、`china_ip_route='1'`、`enable_meta_sniffer='1'`、`router_self_proxy='1'` 防止 IPv6 绕过代理。
 
 ## V5R11 / V5R10 增量修复（2026-12-03 ~ 12-04 · SyncDial 服务触发修复）
 
