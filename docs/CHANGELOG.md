@@ -21,6 +21,7 @@
   - 移除 `ipv6=auto` 时自动设置 `autoipv6=1`（防止 `ppp6-up` 动态新建 `wan_6` 并在 `dhcpv6.sh` 中陷入 `ubus error: Invalid argument` 死循环），统一复用静态 `wan6` 接口。
 - **OpenClash 代理设置优化与流表兼容**（`files/etc/init.d/sr7410-feature-guard`）：
   - 在 OpenClash 启用时自动关闭 `flow_offloading_hw`（保留软件流表卸载，TUN 模式全关）防止 NPU 硬件流表绕过 OpenClash 规则；并在 `ipv6_enable != 1` 时自动启用 `filter_aaaa_dns='1'`、`china_ip_route='1'`、`enable_meta_sniffer='1'`、`router_self_proxy='1'` 防止 IPv6 绕过代理。
+  - 新增 `files/etc/hotplug.d/iface/99-sr7410-openclash-wan`，在开机 WAN（PPPoE/DHCP）首次 `ifup` 后自动等待 `fw4` 重载完毕并同步重载/拉起 OpenClash，解决重启后 OpenClash 早于 WAN 启动导致需手动重启才通网的时序竞争。
 
 ## V5R11 / V5R10 增量修复（2026-12-03 ~ 12-04 · SyncDial 服务触发修复）
 
