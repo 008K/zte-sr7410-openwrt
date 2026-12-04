@@ -1,0 +1,33 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Ensure OpenClash firewall rules & DNS/upstream state are synchronized after
+# WAN comes up on boot (fixes race where OpenClash starts before PPPoE/DHCP WAN).
+[ "$ACTION" = "ifup" ] || exit 0
+[ -x /etc/init.d/openclash ] || exit 0
+[ "$(uci -q get openclash.config.enable)" = "1" ] || exit 0
+
+case "$INTERFACE" in
+	wan|wan2|wan_*|vwan*) ;;
+	*) exit 0 ;;
+esac
+
+# Only run once per boot unless /var/etc/openclash.include is missing
+if [ -f /tmp/sr7410-oc-boot-synced ] && [ -s /var/etc/openclash.include ]; then
+	exit 0
+fi
+
+LOCK=/var/run/sr7410-oc-ifup.lock
+mkdir "$LOCK" 2>/dev/null || exit 0
+
+(
+	sleep 3
+	if [ -s /var/etc/openclash.include ]; then
+		/etc/init.d/openclash reload "firewall" >/dev/null 2>&1 || true
+		logger -t sr7410-openclash "Reloaded OpenClash firewall after $INTERFACE ifup"
+	else
+		/etc/init.d/openclash restart >/dev/null 2>&1 || true
+		logger -t sr7410-openclash "Restarted OpenClash after $INTERFACE ifup (missing include)"
+	fi
+	touch /tmp/sr7410-oc-boot-synced
+	rmdir "$LOCK" 2>/dev/null || true
+) &

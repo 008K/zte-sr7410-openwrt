@@ -1,0 +1,60 @@
+{
+  "status": "B_FINAL_2258_V5R13_PACKAGED_AND_VERIFIED",
+  "kernel_build": 2258,
+  "port_mapping": {
+    "eth0": "XMAC0 / PPU 5 / silkscreen WAN (2.5G)",
+    "lan1": "XMAC1 / PPU 6 / silkscreen LAN1 (2.5G)",
+    "lan-cpu0": "SMAC2 / PPU 3 / silkscreen LAN2 (1G)",
+    "lan-cpu2": "SMAC1 / PPU 2 / silkscreen LAN3 (1G)",
+    "lan-cpu1": "SMAC0 / PPU 1 / silkscreen LAN4 (1G)"
+  },
+  "Image_sha256": "363767d084e119babbad0b4e4d2974929102aaffa829db4bf8c6c081f7020859",
+  "DTB_sha256": "94881730204897d60171b2e86c5d631e8c6cba9049e17a6487298a8e4dab66d6",
+  "root_sha256": "7640d45ad7da0d3ffb1f310f86aeb33f9e93379dba5153325f2be83e6576a86b",
+  "root_bytes": 43003452,
+  "FIT_sha256": "2156a3e342224bae8bbba9eb848eb527fa50a8ca8490cced2d29eb5bae2c4ff9",
+  "FIT_bytes": 5364772,
+  "ath12k_sha256": "8d132d9d9b26b4b421359d82908f0b9f92cf08d5e30e21d5367ea7d0c0e9ad84",
+  "uboot_prefix_sha256": "103359735caa8fb63e5c3bf74d6de402116c9baf70685fdb836a7467d47d6e69",
+  "uboot_prefix_crc32": "c605f32e",
+  "Module_symvers_unchanged": true,
+  "zte_warnings": 0,
+  "diffs_lines": {
+    "zx279133.h": 34,
+    "zx279133-main.c": 37,
+    "zx279133-lan-conduit.c": 12,
+    "zx279133-np.c": 387,
+    "zx279133-idm.c": 257,
+    "zx279133-offload.c": 180
+  },
+  "A_readonly_in_B_FDT": true,
+  "tamper_rejected": 5,
+  "flash_extents": {
+    "header_invalidate": {
+      "physical": 155058176,
+      "erase_len": 131072
+    },
+    "kernel": {
+      "physical": 93847552,
+      "erase_len": 5373952,
+      "write_len": 5373952,
+      "sha256": "efec6d83c197eacb8d7e8c45de5ef76149c31a8d5187463368d3f588c29e07c2",
+      "crc32": "7eac293e"
+    },
+    "root": {
+      "physical": 99221504,
+      "erase_len": 55836672,
+      "write_len": 43122688,
+      "sha256": "788e736b14a424ed8a0440f3422c61d398a510d53e20c212d8a1363b1fdf5561",
+      "crc32": "a5d0f7b1"
+    },
+    "header_commit": {
+      "physical": 155058176,
+      "write_len": 131072,
+      "sha256": "9792139892e51806dba1ee477bec0575c23b6842cd86c23858143213cef6d849",
+      "crc32": "4eeddf6a"
+    }
+  },
+  "syncdial_init_sha256": "9665cee019deb1752515e38e7523ffc16d95c7e8181b72b97582e0528fa9dbb2",
+  "syncdial_ucitrack_sha256": "c2f7e32b7ffaa73cd4d1f811af8f8c71b2c71f79f7e933ef9fa12fd2bfa7a78c"
+}

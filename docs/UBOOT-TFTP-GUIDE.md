@@ -58,7 +58,7 @@ nand read 0x80000000 0x3000000 0x2800000
 crc32 0x80000000 0x2800000
 ```
 
-> ⚠️ **强烈建议备份**：如尚未在 OpenWrt/原厂系统下备份过原厂 B 槽前 1.5 MiB（`dd if=/dev/mtd6ro of=/tmp/orig-b-prefix.bin bs=131072 count=12`）与原厂 A 槽，请先备份留档后再刷写！
+> ⚠️ **强烈建议备份**：如尚未在 OpenWrt/原厂系统下备份过原厂 B 槽前 1.5 MiB（先通过 `grep '"kernel2"' /proc/mtd` 确认设备号：V5R12+ DTB 为 `mtd5ro`，V5R10/V5R11 为 `mtd6ro`，再执行 `dd if=/dev/mtd5ro of=/tmp/orig-b-prefix.bin bs=131072 count=12`）与原厂 A 槽，请先备份留档后再刷写！
 
 ### 步骤 2：将当前 B 校验头暂存到 RAM，并通过 TFTP 加载增强版 U-Boot 前缀
 

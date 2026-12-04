@@ -15,6 +15,7 @@ config dnsmasq
 config dhcp 'lan'
 	option interface 'lan'
 	option ignore '0'
+	option force '1'
 	option start '100'
 	option limit '100'
 	option leasetime '12h'

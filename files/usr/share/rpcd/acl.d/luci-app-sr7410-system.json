@@ -1,0 +1,19 @@
+{
+	"luci-app-sr7410-system": {
+		"description": "Grant access to SR7410 dual-slot stock switch",
+		"read": {
+			"ubus": {
+				"luci.sr7410-system": [
+					"status"
+				]
+			}
+		},
+		"write": {
+			"ubus": {
+				"luci.sr7410-system": [
+					"switch_stock"
+				]
+			}
+		}
+	}
+}

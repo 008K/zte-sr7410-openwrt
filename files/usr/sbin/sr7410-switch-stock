@@ -1,0 +1,70 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Safely switch SR7410 from B-slot (ImmortalWrt) back to stock A-slot
+# by erasing only the 128 KiB b_header partition (0x93e0000).
+set -eu
+
+usage() {
+	cat <<'EOF'
+Usage: sr7410-switch-stock [--check | --confirm]
+  --check    Verify b_header (128 KiB) and stock kernel1 partitions without writing.
+  --confirm  Erase b_header and reboot into stock A-slot system.
+EOF
+}
+
+check_partitions() {
+	B_LINE="$(grep '"b_header"' /proc/mtd 2>/dev/null || true)"
+	A_LINE="$(grep '"kernel1"' /proc/mtd 2>/dev/null || true)"
+	[ -n "$B_LINE" ] || { echo "ERROR: b_header partition not found in /proc/mtd (requires V5R12+ DTB)." >&2; return 1; }
+	[ -n "$A_LINE" ] || { echo "ERROR: kernel1 (stock A-slot) not found in /proc/mtd." >&2; return 1; }
+
+	B_DEV="$(echo "$B_LINE" | awk -F: '{print $1}')"
+	B_SIZE="$(echo "$B_LINE" | awk '{print $2}')"
+	B_ERASE="$(echo "$B_LINE" | awk '{print $3}')"
+	[ "$B_SIZE" = "00020000" ] && [ "$B_ERASE" = "00020000" ] || {
+		echo "ERROR: Unexpected b_header geometry: size=$B_SIZE erase=$B_ERASE (expected 00020000)." >&2
+		return 1
+	}
+
+	B_FLAGS="$(cat "/sys/class/mtd/$B_DEV/flags" 2>/dev/null || echo 0)"
+	if [ "$((B_FLAGS & 0x400))" -eq 0 ]; then
+		echo "ERROR: $B_DEV (b_header) is read-only (flags=$B_FLAGS)." >&2
+		return 1
+	fi
+
+	command -v mtd >/dev/null 2>&1 || { echo "ERROR: /sbin/mtd not found." >&2; return 1; }
+	echo "OK: b_header=$B_DEV (128KiB, writable), stock=kernel1"
+	return 0
+}
+
+case "${1:-}" in
+	--check)
+		check_partitions
+		;;
+	--confirm)
+		check_partitions
+		logger -t sr7410-switch-stock "Erasing b_header and rebooting to stock A-slot"
+		mtd erase b_header
+		sync
+		sleep 1
+		reboot
+		;;
+	"")
+		check_partitions
+		printf "Type STOCK to erase b_header and reboot into stock A-slot: "
+		read -r ans
+		if [ "$ans" != "STOCK" ]; then
+			echo "Aborted."
+			exit 1
+		fi
+		logger -t sr7410-switch-stock "Erasing b_header and rebooting to stock A-slot"
+		mtd erase b_header
+		sync
+		sleep 1
+		reboot
+		;;
+	*)
+		usage
+		exit 1
+		;;
+esac

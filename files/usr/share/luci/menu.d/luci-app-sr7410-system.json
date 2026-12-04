@@ -1,0 +1,13 @@
+{
+	"admin/system/switch-stock": {
+		"title": "切回原厂系统",
+		"order": 85,
+		"action": {
+			"type": "view",
+			"path": "system/switch-stock"
+		},
+		"depends": {
+			"acl": [ "luci-app-sr7410-system" ]
+		}
+	}
+}

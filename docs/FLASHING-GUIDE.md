@@ -27,13 +27,13 @@
 
 ### 1.3 准备待刷写的 B 槽固件文件
 将编译/打包得到的 B 槽三个分区文件放入 TFTP 根目录（并提前计算好各自的 CRC32 值用于 U-Boot 核验）：
-1. `B-kernel-2258.bin`（最大 `0x520000` = 5,373,952 字节，内含加密 FIT 内核 + DTB）
-2. `B-root-2258-V5R10.bin`（`0x20000` 对齐的 SquashFS 只读根文件系统，≤ `0x3540000`）
-3. `B-header-LAST-2258-V5R10.bin`（固定 `0x20000` = 131,072 字节，含内核与 RootFS CRC32 校验头）
+1. `B-kernel-2258-V5R13.bin`（最大 `0x520000` = 5,373,952 字节，内含加密 FIT 内核 + V5R13 DTB）
+2. `B-root-2258-V5R13.bin`（`0x20000` 对齐的 SquashFS 只读根文件系统，≤ `0x3540000`）
+3. `B-header-LAST-2258-V5R13.bin`（固定 `0x20000` = 131,072 字节，含内核与 RootFS CRC32 校验头）
 
 > 提示：可用 Python 快速计算本地文件 CRC32 与对齐长度：
 > ```bash
-> python3 -c "import zlib,pathlib,sys; b=pathlib.Path(sys.argv[1]).read_bytes(); print(f'len=0x{len(b):x} ({len(b)}) crc32={zlib.crc32(b)&0xffffffff:08x}')" B-root-2258-V5R10.bin
+> python3 -c "import zlib,pathlib,sys; b=pathlib.Path(sys.argv[1]).read_bytes(); print(f'len=0x{len(b):x} ({len(b)}) crc32={zlib.crc32(b)&0xffffffff:08x}')" B-root-2258-V5R13.bin
 > ```
 
 ---
@@ -45,13 +45,13 @@
 | `mtd0` bootloader | `0x0000000` | `0x100000` (1 MiB) | 一级引导 | **只读，严禁修改** |
 | `mtd1` tags | `0x0100000` | `0x100000` (1 MiB) | MAC/SN/环境标签 | **只读，严禁修改** |
 | `mtd2` wifi | `0x0200000` | `0x200000` (2 MiB) | 射频校准数据 | **只读，严禁修改** |
-| `mtd3` usercfg | `0x0400000` | `0x200000` (2 MiB) | 原厂用户配置 | **只读，严禁修改** |
-| `mtd4` defcfg | `0x0600000` | `0x200000` (2 MiB) | 原厂默认配置 | **只读，严禁修改** |
-| `mtd5` kernel1 (A 槽) | `0x0800000` | `0x5000000` (80 MiB) | **原厂 A 系统** | **只读锁死，救砖底牌，严禁修改** |
-| B 槽引导前缀 | `0x5800000` | `0x0180000` (1.5 MiB) | 原厂 B 槽 U-Boot 前缀 | **保留原样，严禁修改** |
-| **B 槽内核 (FIT)** | `0x5980000` | `0x0520000` (5.125 MiB) | ImmortalWrt `#2258` 内核 | **写入此区** |
-| **B 槽 RootFS** | `0x5ea0000` | `0x3540000` (53.25 MiB) | SquashFS 只读根文件系统 | **写入此区** |
-| **B 槽校验头** | `0x93e0000` | `0x0020000` (128 KiB) | 启动校验头 | **先擦除，全部校验通过后最后写入** |
+| `mtd3` oem_cfg | `0x0400000` | `0x400000` (4 MiB) | 原厂配置区（合并原 `usercfg` + `defcfg`） | **只读，严禁修改** |
+| `mtd4` kernel1 (A 槽) | `0x0800000` | `0x5000000` (80 MiB) | **原厂 A 系统** | **只读锁死，救砖底牌，严禁修改** |
+| `mtd5` kernel2 (B 槽镜像区) | `0x5800000` | `0x3be0000` (59.875 MiB) | B 槽只读容器（含以下 3 段，动态解析 `mtd8` rootfs） | 内核级只读，仅在 U-Boot 下按子偏移刷写 |
+| └─ B 槽引导前缀 | `0x5800000` | `0x0180000` (1.5 MiB) | 原厂 B 槽 U-Boot 前缀 | **保留原样，严禁修改** |
+| └─ **B 槽内核 (FIT)** | `0x5980000` | `0x0520000` (5.125 MiB) | ImmortalWrt `#2258` 内核 + DTB | **U-Boot 写入此区** |
+| └─ **B 槽 RootFS** | `0x5ea0000` | `0x3540000` (53.25 MiB) | SquashFS 只读根文件系统 | **U-Boot 写入此区** |
+| `mtd6` **b_header** | `0x93e0000` | `0x0020000` (128 KiB) | B 槽启动校验头 | **U-Boot 先擦后写；系统内可写以支持一键切回原厂** |
 | `mtd7` rootfs_data | `0x9400000` | `0x1400000` (20 MiB) | OpenWrt 持久化 Overlay | 首次全新刷机可清空，后续升级保留 |
 
 ---
@@ -103,15 +103,15 @@ setenv serverip 192.168.5.126
 setenv tftpblocksize 1024
 
 # 下载 B 槽校验头到 RAM 0x87000000 并校验 CRC32
-tftpboot 0x87000000 B-header-LAST-2258-V5R10.bin
+tftpboot 0x87000000 B-header-LAST-2258-V5R13.bin
 crc32 0x87000000 0x20000
 
 # 下载 B 槽内核到 RAM 0x87100000 并校验 CRC32
-tftpboot 0x87100000 B-kernel-2258.bin
+tftpboot 0x87100000 B-kernel-2258-V5R13.bin
 crc32 0x87100000 0x520000
 
 # 下载 B 槽 RootFS 到 RAM 0x89000000 并校验 CRC32（将 0x2920000 替换为你的实际对齐长度）
-tftpboot 0x89000000 B-root-2258-V5R10.bin
+tftpboot 0x89000000 B-root-2258-V5R13.bin
 crc32 0x89000000 0x2920000
 ```
 
@@ -162,9 +162,12 @@ crc32 0x80000000 0x20000
 登录 SSH（`ssh root@192.168.5.1`）后可执行以下命令快速确认系统状态：
 
 ```bash
-# 1. 检查内核版本与 A 槽只读保护
+# 1. 检查内核版本、A 槽只读保护与一键切回原厂就绪状态
 uname -a
-cat /sys/class/mtd/mtd5/flags   # 应不含可写位 (0x400)
+for d in /sys/class/mtd/mtd[0-8]; do echo "$(basename $d) $(cat $d/name) $(cat $d/flags)"; done
+# V5R12+/V5R13 中仅 mtd6 (b_header) 与 mtd7 (rootfs_data) 含可写位 0x400，原厂 A 槽 mtd4 (kernel1) 必须只读
+/usr/sbin/sr7410-switch-stock --check
+ubus call luci.sr7410-system status
 
 # 2. 检查物理网口与 NPU 动态 WAN 口状态
 cat /sys/devices/platform/soc/19000000.ethernet/wan_ports
@@ -184,8 +187,9 @@ nft list flowtables
 
 ## 五、仅升级 RootFS（已刷入 Kernel `#2258` 时）
 
-若路由器已在 B 槽运行 `#2258` 内核，后续仅升级 RootFS（如从 V5R8 升至 V5R10）：
-- **无需重新擦写内核**（跳过步骤 4.2），也**无需擦除 `mtd7` (`0x9400000`)**；
+若路由器已在 B 槽运行 `#2258` 内核：
+- **从 V5R10 / V5R11 升级到 V5R12+ / V5R13**：因新增了 `b_header` 分区，**必须同时更新内核 FIT（步骤 4.2，内含新版 DTB）与 RootFS（步骤 4.3）**，但**无需擦除 `mtd7` (`0x9400000`)**，用户配置可完整保留；
+- **同 DTB 版本的仅 RootFS 升级**（如 V5R8→V5R10 或 V5R12→V5R13 仅用户态更新）：**无需重新擦写内核**（跳过步骤 4.2），也**无需擦除 `mtd7` (`0x9400000`)**；
 - 只需在 U-Boot 中执行：`擦校验头 → 擦写新 RootFS 并回读校验 → 写新校验头并回读校验`；
 - 升级重启后若旧 overlay 存在被新 `/rom` 修复覆盖的文件（如 `/bin/genwancfg`、`/usr/share/rpcd/ucode/sr7410_hw`），删除 `/overlay/.owrt/upper` 中对应旧文件并重启服务即可生效：
   ```bash
@@ -199,14 +203,32 @@ nft list flowtables
 
 ## 六、回滚与救砖（一键回到原厂 A 系统）
 
-因为原厂 A 槽 `[0x800000, 0x5800000)` 全程只读保护未被改动：
-- **方法 A（立即切回原厂系统）**：串口进入 U-Boot `=> ` 后，仅擦除 B 槽校验头即可：
+因为原厂 A 槽 `[0x800000, 0x5800000)` 全程只读保护未被改动，切回原厂系统仅需擦除 B 槽末尾 128 KiB 校验头（`b_header`, `0x93e0000`），重启后 Bootloader 将**自动引导原厂 A 系统**：
+
+- **方法 A（推荐，V5R12+/V5R13 免拆机/免串口一键切回）**：
+  1. **LuCI 网页操作**：登录 ImmortalWrt 后台，进入 **系统 → 切回原厂系统**，确认状态显示 `就绪（b_header 128 KiB 可写）`，点击 **切回原厂 A 系统** 并二次确认，等待约 60 秒即可自动重启回原厂系统。
+
+     ![LuCI 切回原厂 A 系统页面](images/06-switch-stock-luci.png)
+  2. **SSH 命令行操作**：
+     ```bash
+     # 只读状态体检（不写入闪存）
+     sr7410-switch-stock --check
+
+     # 交互式切回（需手动输入 STOCK 确认）
+     sr7410-switch-stock
+     # 或非交互直接执行：
+     # sr7410-switch-stock --confirm
+     ```
+  > 💡 **切回原厂后如何再次切回 ImmortalWrt？** B 槽内核与 RootFS 依然完整保留在闪存中，只需通过串口进入 U-Boot 将对应的 128 KiB `B-header-LAST-*.bin` 写回 `0x93e0000`（`tftpboot` + `nand write 0x87000000 0x93e0000 0x20000` + `crc32` 核验后重启）即可恢复 B 槽启动。
+
+- **方法 B（串口 U-Boot 强制切回原厂系统）**：当无法进入系统时，串口进入 U-Boot `=> ` 后，仅擦除 B 槽校验头即可：
   ```text
   nand erase 0x93e0000 0x20000
   reset
   ```
   重启后 Bootloader 检测到 B 槽校验头无效，将**自动引导原厂 A 系统**，路由器恢复原厂固件！
-- **方法 B（清空 OpenWrt 用户配置恢复出厂）**：进入 U-Boot 擦除 `mtd7`：
+
+- **方法 C（清空 OpenWrt 用户配置恢复出厂）**：进入 U-Boot 擦除 `mtd7`：
   ```text
   nand erase 0x9400000 0x1400000
   reset
