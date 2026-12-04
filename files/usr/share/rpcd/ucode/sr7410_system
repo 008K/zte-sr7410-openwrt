@@ -1,0 +1,49 @@
+'use strict';
+
+import { access, popen, readfile } from 'fs';
+
+function rtxt(path) {
+	let s = readfile(path);
+	return s != null ? trim(s) : '';
+}
+
+function run_cmd(cmd) {
+	let fd = popen(cmd, 'r');
+	if (!fd)
+		return { code: 1, output: '' };
+	let out = fd.read('all') || '';
+	let rc = fd.close();
+	return { code: rc || 0, output: trim(out) };
+}
+
+const methods = {
+	status: {
+		call: function() {
+			let chk = run_cmd('/usr/sbin/sr7410-switch-stock --check 2>&1');
+			let ready = (chk.code === 0 && index(chk.output, 'OK:') === 0);
+			return {
+				ready: ready,
+				detail: chk.output,
+				kernel: rtxt('/proc/version')
+			};
+		}
+	},
+	switch_stock: {
+		call: function() {
+			let chk = run_cmd('/usr/sbin/sr7410-switch-stock --check 2>&1');
+			if (chk.code !== 0) {
+				return {
+					ok: false,
+					error: chk.output
+				};
+			}
+			system('sh -c "sleep 1; /usr/sbin/sr7410-switch-stock --confirm" >/dev/null 2>&1 &');
+			return {
+				ok: true,
+				message: '已触发擦除 B 槽校验头并重启至原厂 A 系统，请等待约 60 秒后重新连接。'
+			};
+		}
+	}
+};
+
+return { 'luci.sr7410-system': methods };

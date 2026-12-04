@@ -1,12 +1,12 @@
 # 中兴 SR7410（BE7200 Pro+）ImmortalWrt 25.12.1 最终优化修复版
 
 [![Target](https://img.shields.io/badge/Device-ZTE%20SR7410%20(BE7200%20Pro%2B)-blue)](#硬件规格与实测支持状态)
-[![OS](https://img.shields.io/badge/ImmortalWrt-25.12.1%20%7C%20Linux%206.18.38%2B-brightgreen)](#最新最终版核心优化与修复v5r10--kernel-2258)
+[![OS](https://img.shields.io/badge/ImmortalWrt-25.12.1%20%7C%20Linux%206.18.38%2B-brightgreen)](#最新最终版核心优化与修复v5r13--kernel-2258)
 [![License](https://img.shields.io/badge/License-GPL--2.0--only-orange)](LICENSE)
 
-面向 **中兴问天 BE7200 Pro+（型号 `ZTE SR7410`，SoC `ZX279133`）** 的 **ImmortalWrt 25.12.1 / Linux 6.18.38+** 最终优化修复版源码与板级集成仓库（最新稳定版本：**Kernel `#2258` + RootFS `V5R10`**）。
+面向 **中兴问天 BE7200 Pro+（型号 `ZTE SR7410`，SoC `ZX279133`）** 的 **ImmortalWrt 25.12.1 / Linux 6.18.38+** 最终优化修复版源码与板级集成仓库（最新稳定版本：**Kernel `#2258` + RootFS `V5R13`**）。
 
-本仓库完整收录最新最终版的内核驱动修复、设备树（DTS）、系统守护脚本、LuCI 硬件监控面板、SyncDial 多线多拨修复、双系统防变砖准入机制、公共默认配置模板及 FIT 构建/校验工具，**已彻底清除所有个人私有信息（无个人 Wi-Fi 密码、无个人 SSH 密钥、无本机 MAC/射频校准及宽带凭据）**，方便社区用户直接参考、构建与部署。
+本仓库完整收录最新最终版的内核驱动修复、设备树（DTS）、系统守护脚本、LuCI 硬件监控面板、LuCI/CLI 一键切回原厂 A 系统功能、SyncDial 多线多拨修复、双系统防变砖准入机制、公共默认配置模板及 FIT 构建/校验工具，**已彻底清除所有个人私有信息（无个人 Wi-Fi 密码、无个人 SSH 密钥、无本机 MAC/射频校准及宽带凭据）**，方便社区用户直接参考、构建与部署。
 
 > ⚠️ **原厂版本测试范围声明**
 > - 本项目全部适配、刷机流程、B 槽分区布局与实机验收，均**仅基于原厂系统版本 `V1.0.0.6B3.8000`**（硬件/Boot 版本 `V1.0.0`，原厂 U-Boot `2021.01 (May 27 2025 - 22:22:05 +0800)`，原厂内核 `5.4.196`）实机测试通过。
@@ -20,7 +20,7 @@
 - [默认访问地址与密码（刷机后必看）](#默认访问地址与密码刷机后必看)
 - [硬件规格与实测支持状态](#硬件规格与实测支持状态)
 - [物理网口与系统接口映射](#物理网口与系统接口映射)
-- [最新最终版核心优化与修复（V5R10 / Kernel #2258）](#最新最终版核心优化与修复v5r10--kernel-2258)
+- [最新最终版核心优化与修复（V5R13 / Kernel #2258）](#最新最终版核心优化与修复v5r13--kernel-2258)
 - [刷机到路由器的快速步骤](#刷机到路由器的快速步骤)
 - [增强版原厂 U-Boot（新增 DHCP / ARP / TFTP RAM 救援功能）](#增强版原厂-u-boot新增-dhcp--arp--tftp-ram-救援功能)
 - [自行编译与打包说明](#自行编译与打包说明)
@@ -32,7 +32,7 @@
 
 ## 实机运行截图
 
-以下为中兴 SR7410 实机刷入 **ImmortalWrt 25.12.1 + Kernel `#2258` / RootFS `V5R10`** 后的运行实拍（Argon 暗色主题）：
+以下为中兴 SR7410 实机刷入 **ImmortalWrt 25.12.1 + Kernel `#2258` / RootFS `V5R13`** 后的运行实拍：
 
 ### 1. 系统概览与硬件芯片 / NPU 流表加速监控
 实时展示 ZX279133 双核主频（`1.40 GHz`）与温度（`41.5 °C`）、双 `QCN6224` Wi-Fi 7 无线与 512M 低内存档位、双 2.5G + 千兆网口、以及 **ZX279133 原生 NPU 硬件流表卸载实时命中状态**。
@@ -53,6 +53,11 @@
 支持在 LuCI 中一键配置软件 Flow Offload、**ZTE NPU 硬件加速** 与 BBR，并内置中兴组网（ZTE EasyMesh）、多线多拨（SyncDial）、MultiWAN 管理器、SQM/QoS 等完整功能。
 
 ![TurboACC网络加速与特色功能菜单](docs/images/04-turboacc-npu-menu.png)
+
+### 5. 双系统切换 — LuCI 网页一键切回原厂 A 系统
+新增 **系统 → 切回原厂系统** 页面，实时检测 `b_header`（128 KiB）分区可写就绪状态；免拆机免串口，二次确认后自动擦除 B 槽校验头并安全重启回原厂 A 槽系统。
+
+![LuCI网页一键切回原厂A系统](docs/images/06-switch-stock-luci.png)
 
 ---
 
@@ -85,7 +90,7 @@
 | --- | --- | --- |
 | **处理器 (SoC)** | ZTE ZX279133，双核 ARM Cortex-A53 | ✅ 已解锁 `1.0 ~ 1.4 GHz`（`performance` 调度），内置 PVT 温度传感器 |
 | **运行内存 (RAM)** | 1024 MiB DDR4 (2133 Mbps) | ✅ 启用 `ath12k` 512M 内存档位，节省 ~80–110 MiB 无线内存 |
-| **闪存 (Flash)** | 256 MiB SPI-NAND（擦除块 128 KiB） | ✅ **双系统 A 槽只读保护 + B 槽 ImmortalWrt 持久化**（20 MiB `rootfs_data`） |
+| **闪存 (Flash)** | 256 MiB SPI-NAND（擦除块 128 KiB） | ✅ **双系统 A 槽只读保护 + B 槽 ImmortalWrt 持久化**（20 MiB `rootfs_data` + 128 KiB `b_header` 一键切回原厂） |
 | **2.5G 网口 ×2** | 双 `RTL8221B-VB-CG` 2.5G PHY（XMAC0 / XMAC1） | ✅ 2.5Gbps 满速协商 + 原生动态 PPU5/PPU6 NPU 硬件卸载 |
 | **千兆网口 ×3** | 三口原生集成 GEPHY（SMAC0 / SMAC1 / SMAC2） | ✅ 全部正常桥接至 `br-lan`，支持 NPU 硬件流表转发 |
 | **双频 Wi-Fi 7** | 双 PCIe Gen3 x1 `QCN9274 / QCN6224` (`pci17cb,1109`) | ✅ `ath12k` 双频 2.4G + 5G EHT80/160 实机冷启动与收发载荷通过 |
@@ -109,7 +114,7 @@ Kernel `#2258` 已将内核网络设备命名与路由器背面物理丝印 **10
 
 ---
 
-## 最新最终版核心优化与修复（V5R10 / Kernel #2258）
+## 最新最终版核心优化与修复（V5R13 / Kernel #2258）
 
 ### 1. 原生 ZX279133 NPU 硬件流表卸载（支持单/双 WAN 与 PPPoE）
 - 深度改造 `zx279133-np.c`、`zx279133-idm.c`、`zx279133-offload.c`、`zx279133-main.c`：
@@ -134,12 +139,16 @@ Kernel `#2258` 已将内核网络设备命名与路由器背面物理丝印 **10
 ### 5. LuCI 专属硬件监控、状态灯与 ZTE EasyMesh
 - **LuCI 概览实时监控卡片**（`15_sr7410_hw.js` + `sr7410_hw`）：一目了然查看 SoC 温度、CPU 频率、双频 Wi-Fi（V5R10 按实际 `freq_mhz >= 5000` 精准判定频段）、五口速率、NPU 硬件卸载与软件流表状态。
 - **原厂双色 LED 守护**（`src/ledgpio/ledgpio.c` + `sr7410-status-led`）：按联网健康状态自动切换白灯/红灯/闪烁。
-- **ZTE EasyMesh 集成**（`zte-mesh` LuCI 界面与服务）及 `rpcd` 零全局可写文件安全门禁。
+- **ZTE EasyMesh 集成**（`zte-mesh` LuCI 界面与服务）、LuCI `uci.uc` `apply_unchecked` HTTP `204` 状态码修复及 `rpcd` 零全局可写文件安全门禁。
 
-### 6. 双系统防变砖设计（A 槽永久只读保护）
-- 设备树 `dts/sr7410-persistent-bdata.dts` 将原厂 A 槽 `mtd5`（`[0x800000, 0x5800000)`）及 `bootloader/tags/wifi/usercfg/defcfg` 全部声明为 `read-only`；
-- `files/lib/preinit/80_mount_root` 在启动早期强制核验全部 9 个 MTD 分区属性，仅放行 B 尾 20 MiB `mtd7` (`rootfs_data`) 挂载持久化 overlay；
-- `files/lib/preinit/90-sr7410-qualified-wifi` 强校验 `#2258` 内核与 `/rom` 中 `ath12k.ko` 的 SHA256 一致性，防止旧 overlay 文件污染驱动。
+### 6. 双系统防变砖设计与一键切回原厂 A 系统（A 槽永久只读保护）
+- **精确分区只读隔离（V5R12+ / V5R13 DTB）**：设备树 `dts/sr7410-persistent-bdata.dts` 将原厂 A 槽 `mtd4` (`kernel1`, `[0x800000, 0x5800000)`)、B 槽镜像区 `mtd5` (`kernel2`, `[0x5800000, 0x93e0000)`) 以及 `bootloader`/`tags`/`wifi`/`oem_cfg`（合并原 `usercfg` + `defcfg`）全部声明为 `read-only`；仅暴露 B 槽末尾 128 KiB 校验头 `mtd6` (`b_header`, `[0x93e0000, 0x9400000)`) 与 20 MiB `mtd7` (`rootfs_data`) 为可写，同时保持 `mtd7`/`mtd8` (`root=/dev/mtdblock8`) 编号完全兼容；
+- **启动早期 MTD 准入护栏**：`files/lib/preinit/80_mount_root` 在 preinit 阶段强制核验全部 9 个 MTD 分区名称、几何大小与可写位，仅放行 `mtd6`（`b_header`, 128 KiB）与 `mtd7`（`rootfs_data`, 20 MiB）可写，其余分区必须只读；
+- **Web / SSH 一键切回原厂 A 系统**：
+  - **LuCI 网页**：进入 **系统 → 切回原厂系统**（`switch-stock.js` + `luci.sr7410-system` ucode RPC + 菜单/ACL），实时校验 `b_header` 128 KiB 可写状态与原厂 `kernel1` 存在性，二次确认后仅擦除 128 KiB `b_header` 并自动重启引导至原厂 A 系统；
+  - **SSH 命令行**：运行 `/usr/sbin/sr7410-switch-stock --check` 可只读体检；运行 `sr7410-switch-stock`（交互输入 `STOCK` 确认）或 `sr7410-switch-stock --confirm` 即可安全切回原厂系统；
+  - **切回后如何再次回到 ImmortalWrt**：原厂 A 槽与 B 槽内核/RootFS 均完整保留，只需串口进入 U-Boot 写回对应的 128 KiB `B-header-LAST-*.bin` 到 `0x93e0000` 即可恢复 B 槽启动；
+- **驱动一致性门禁**：`files/lib/preinit/90-sr7410-qualified-wifi` 强校验 `#2258` 内核与 `/rom` 中 `ath12k.ko` 的 SHA256 一致性，防止旧 overlay 文件污染驱动。
 
 ---
 
@@ -155,7 +164,7 @@ Kernel `#2258` 已将内核网络设备命名与路由器背面物理丝印 **10
 
 1. **串口接线（不接 VCC！）**：路由器断电，按主板 TTL 针脚顺序连接 USB-TTL（波特率 `115200 8N1` 无流控）：
    - **TTL 接线顺序（`pin1` 是 `VCC`）**：**黄：`VCC`（实际使用切勿连接，悬空）** / **橙：`TXD`（接模块 `RXD`）** / **绿：`RXD`（接模块 `TXD`）** / **蓝：`GND`（接模块 `GND`）**。
-   - 电脑网线连路由器 LAN2，电脑静态 IP 设为 `192.168.5.126/24` 并启动 TFTP 服务（如 Tftpd64），放入 `B-kernel-2258.bin`、`B-root-2258-V5R10.bin`、`B-header-LAST-2258-V5R10.bin`。
+   - 电脑网线连路由器 LAN2，电脑静态 IP 设为 `192.168.5.126/24` 并启动 TFTP 服务（如 Tftpd64），放入 `B-kernel-2258-V5R13.bin`、`B-root-2258-V5R13.bin`、`B-header-LAST-2258-V5R13.bin`。
 
    ![SR7410 主板 TTL 接线顺序（黄:VCC / 橙:TXD / 绿:RXD / 蓝:GND，pin1 是 VCC）](docs/images/05-ttl-pinout.jpg)
 2. **进入 U-Boot**：路由器上电，看到 `*** Press 1 means entering boot mode***` 时立刻按 `1`；若提示 `Please:`，输入控制台口令 **`5cE080@fyBD`** 回车，进入 `=> ` 提示符。
@@ -164,11 +173,11 @@ Kernel `#2258` 已将内核网络设备命名与路由器背面物理丝印 **10
    setenv ipaddr 192.168.5.1
    setenv serverip 192.168.5.126
    setenv tftpblocksize 1024
-   tftpboot 0x87000000 B-header-LAST-2258-V5R10.bin
+   tftpboot 0x87000000 B-header-LAST-2258-V5R13.bin
    crc32 0x87000000 0x20000
-   tftpboot 0x87100000 B-kernel-2258.bin
+   tftpboot 0x87100000 B-kernel-2258-V5R13.bin
    crc32 0x87100000 0x520000
-   tftpboot 0x89000000 B-root-2258-V5R10.bin
+   tftpboot 0x89000000 B-root-2258-V5R13.bin
    crc32 0x89000000 0x2920000
    ```
    *(若自行编译，请将 `0x2920000` 替换为自己 `B-root` 文件按 `0x20000` 对齐的实际十六进制长度。)*
@@ -194,7 +203,9 @@ Kernel `#2258` 已将内核网络设备命名与路由器背面物理丝印 **10
    crc32 0x80000000 0x20000
    ```
 5. **断电冷启动**：拔掉串口 TX/RX，断开电源线等待 **8~10 秒** 后重新通电。等待约 1 分钟，访问 `http://192.168.5.1`（账号 `root`，密码 `Sr7410#Owrt2026`）。
-6. **随时回滚至原厂 A 系统**：串口进入 U-Boot 执行 `nand erase 0x93e0000 0x20000 && reset` 即可秒回原厂系统。
+6. **随时切回原厂 A 系统**：
+   - **免串口一键切回（推荐）**：进入 LuCI **系统 → 切回原厂系统** 点击切回并确认，或在 SSH 执行 `sr7410-switch-stock`（输入 `STOCK` 确认）；
+   - **串口 U-Boot 切回**：串口进入 U-Boot 执行 `nand erase 0x93e0000 0x20000 && reset` 即可秒回原厂系统。
 
 ---
 
@@ -258,11 +269,12 @@ Kernel `#2258` 已将内核网络设备命名与路由器背面物理丝印 **10
 .
 ├── README.md                          # 项目总览、默认地址密码、优化亮点与快速刷机指南
 ├── LICENSE                            # GPL-2.0-only 开源协议
-├── MANIFEST-V5R10-2258.json           # 最终版 #2258 V5R10 构建摘要与分区校验清单
+├── MANIFEST-V5R13-2258.json           # 最新最终版 #2258 V5R13 构建摘要与分区校验清单
+├── MANIFEST-V5R10-2258.json           # V5R10 历史基线构建摘要与分区校验清单
 ├── configs/
 │   └── sr7410-packages.config         # 中文语言包与推荐功能包配置
 ├── dts/
-│   ├── sr7410-persistent-bdata.dts    # 正式 B 槽持久化设备树（A 槽只读锁死）
+│   ├── sr7410-persistent-bdata.dts    # 正式 B 槽持久化设备树（A 槽只读锁死 + 128KiB 可写 b_header）
 │   ├── sr7410-qualified-ram.dts       # RAM 测试专用设备树（全闪存只读）
 │   └── sr7410.dts                     # 基础板级设备树
 ├── kernel-sources/
@@ -273,13 +285,13 @@ Kernel `#2258` 已将内核网络设备命名与路由器背面物理丝印 **10
 │   │   └── phy/zte/                   # PON/UNI SerDes PHY 驱动
 │   └── firmware/zte/zx279133/
 │       └── mcode_intel.bin            # ZX279133 PPU 微码
-├── files/                             # V5R10 完整用户态优化叠加层（已脱敏，含公共默认配置）
+├── files/                             # V5R13 完整用户态优化叠加层（已脱敏，含公共默认配置）
 │   ├── bin/genwancfg                  # 修复版 SyncDial 多线多拨配置生成器
 │   ├── etc/                           # board.json、公共默认 UCI、init.d、sysctl、hotplug、uci-defaults
-│   ├── lib/preinit/                   # B 尾分区严格准入 + #2258 ath12k 绑定护栏
+│   ├── lib/preinit/                   # MTD 分区严格准入（放行 mtd6 b_header + mtd7 rootfs_data）+ ath12k 绑定护栏
 │   ├── sbin/tempinfo                  # SoC 温度采集
-│   ├── usr/                           # wan_ports 同步、LuCI 硬件监控 RPC、SyncDial/TurboACC/Mesh
-│   └── www/                           # LuCI 首页硬件监控卡片与网口状态视图
+│   ├── usr/                           # sr7410-switch-stock、wan_ports、LuCI 硬件/双系统切换 RPC、uci.uc 修复、SyncDial/TurboACC/Mesh
+│   └── www/                           # LuCI 首页硬件监控卡片、网口状态视图与切回原厂系统页面
 ├── uboot/
 │   ├── UBOOT-B-PREFIX-QUALIFIED.bin   # 增强版原厂 U-Boot B 槽前缀 (1.5 MiB，含 DHCP/ARP/TFTP 救援)
 │   ├── DIFF.json                      # 原厂 U-Boot B 前缀到增强版的逐字节差异清单
@@ -294,7 +306,7 @@ Kernel `#2258` 已将内核网络设备命名与路由器背面物理丝印 **10
 └── docs/
     ├── FLASHING-GUIDE.md              # 详细刷机、首次配置、升级与救砖回滚手册
     ├── UBOOT-TFTP-GUIDE.md            # 增强版原厂 U-Boot (DHCP/ARP/TFTP) 刷写与救援使用教程
-    ├── CHANGELOG.md                   # V5 → V5R10 (#2256 → #2258) 完整变更记录
+    ├── CHANGELOG.md                   # V5 → V5R13 (#2256 → #2258) 完整变更记录
     └── images/                        # 实机 LuCI 运行与功能展示截图与 TTL 接线图
 ```
 
@@ -302,7 +314,7 @@ Kernel `#2258` 已将内核网络设备命名与路由器背面物理丝印 **10
 
 ## 校验清单与版本历史
 
-- 当前最终版构建清单见 [`MANIFEST-V5R10-2258.json`](MANIFEST-V5R10-2258.json)（Kernel `#2258` / RootFS `V5R10`，`Module_symvers_unchanged: true`，`zte_warnings: 0`，`A_readonly_in_B_FDT: true`）。
+- 当前最终版构建清单见 [`MANIFEST-V5R13-2258.json`](MANIFEST-V5R13-2258.json)（Kernel `#2258` / RootFS `V5R13`，`Module_symvers_unchanged: true`，`zte_warnings: 0`，`A_readonly_in_B_FDT: true`）；历史基线清单保留于 [`MANIFEST-V5R10-2258.json`](MANIFEST-V5R10-2258.json)。
 - 详细演进与修复说明见 [`docs/CHANGELOG.md`](docs/CHANGELOG.md)。
 
 ---

@@ -56,6 +56,12 @@ sr7410_bdata_admit() {
 			IFS= read -r size < "$p/size" || return 1
 			IFS= read -r erasesize < "$p/erasesize" || return 1
 			[ "$size" = 20971520 ] && [ "$erasesize" = 131072 ] || return 1
+		elif [ "${p##*/}" = mtd6 ]; then
+			[ "$name" = b_header ] || return 1
+			[ "$((flags & 0x400))" -eq 1024 ] || return 1
+			IFS= read -r size < "$p/size" || return 1
+			IFS= read -r erasesize < "$p/erasesize" || return 1
+			[ "$size" = 131072 ] && [ "$erasesize" = 131072 ] || return 1
 		else
 			[ "$((flags & 0x400))" -eq 0 ] || return 1
 		fi
@@ -66,8 +72,8 @@ sr7410_bdata_admit() {
 }
 
 do_mount_root() {
-	# The fixed DT exposes only the B-tail volume as writable. Reject a
-	# different MTD layout before fstools can initialize an overlay.
+	# The fixed DT exposes only rootfs_data (mtd7) and 128KiB b_header (mtd6) as writable.
+	# Reject a different MTD layout before fstools can initialize an overlay.
 	sr7410_bdata_admit || { echo "SR7410 B-data admission failed" >&2; exit 1; }
 	mount_root start || { echo "SR7410 persistent overlay failed" >&2; exit 1; }
 	boot_run_hook preinit_mount_root

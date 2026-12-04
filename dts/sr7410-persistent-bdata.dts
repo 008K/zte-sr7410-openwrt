@@ -367,14 +367,8 @@
 					};
 
 					partition@400000 {
-						label = "usercfg";
-						reg = <0x400000 0x200000>;
-						read-only;
-					};
-
-					partition@600000 {
-						label = "defcfg";
-						reg = <0x600000 0x200000>;
+						label = "oem_cfg";
+						reg = <0x400000 0x400000>;
 						read-only;
 					};
 
@@ -386,8 +380,13 @@
 
 					partition@5800000 {
 						label = "kernel2";
-						reg = <0x5800000 0x3c00000>;
+						reg = <0x5800000 0x3be0000>;
 						read-only;
+					};
+
+					partition@93e0000 {
+						label = "b_header";
+						reg = <0x93e0000 0x20000>;
 					};
 
 					partition@9400000 {

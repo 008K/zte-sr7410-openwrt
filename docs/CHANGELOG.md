@@ -1,17 +1,29 @@
-# SR7410 ImmortalWrt 25.12.1 优化修复演进记录（V5 → V5R10 / Kernel #2258）
+# SR7410 ImmortalWrt 25.12.1 优化修复演进记录（V5 → V5R13 / Kernel #2258）
 
-本文档记录中兴 SR7410（BE7200 Pro+ / ZX279133）在 ImmortalWrt 25.12.1 / Linux 6.18.38+ 上的最终优化与修复脉络，当前最新稳定版本为 **Kernel `#2258` + RootFS `V5R10`**（2026-12-02 实机冷启验收通过）。
+本文档记录中兴 SR7410（BE7200 Pro+ / ZX279133）在 ImmortalWrt 25.12.1 / Linux 6.18.38+ 上的最终优化与修复脉络，当前最新稳定版本为 **Kernel `#2258` + RootFS `V5R13`**（2026-12-04 实机冷启验收通过）。
 
 ---
 
-## V5R10 增量修复（2026-12-03 · SyncDial 服务触发修复）
+## V5R12 ~ V5R13（2026-12-04 · 当前最终版 · 新增一键切回原厂系统 & LuCI 修复）
+
+- **新增「切回原厂 A 系统」双系统切换功能（DTS + Preinit + CLI + LuCI 全链路）**：
+  - **设备树精确分区切分**（`dts/sr7410-persistent-bdata.dts`）：将原厂只读配置区 `usercfg` + `defcfg` 合并为 `oem_cfg`（`mtd3`, `0x400000`, `4 MiB`, `read-only`）；原厂 A 槽 `kernel1`（`mtd4`, `[0x800000, 0x5800000)`）与 B 槽镜像区 `kernel2`（`mtd5`, `[0x5800000, 0x93e0000)`）全程只读保护；单独划出 B 槽尾部 128 KiB 启动校验头为可写分区 `b_header`（`mtd6`, `[0x93e0000, 0x9400000)`），同时保持 `mtd7` (`rootfs_data`, 20 MiB) 与 `mtd8` (`rootfs`, `root=/dev/mtdblock8`) 分区编号不变。
+  - **Preinit 分区准入护栏更新**（`files/lib/preinit/80_mount_root`）：`sr7410_bdata_admit()` 保持全部 9 个 MTD 分区严格检验，仅放行 `mtd6`（`b_header`, 128 KiB, 可写）与 `mtd7`（`rootfs_data`, 20 MiB, 可写），其余 7 个分区（含原厂 A 槽 `mtd4`）强制验证只读。
+  - **CLI 切换工具**（`files/usr/sbin/sr7410-switch-stock`）：支持 `--check`（核验 `b_header` 128 KiB 几何大小/可写位与原厂 `kernel1` 存在性，只读不写入）、无参交互模式（要求输入 `STOCK` 二次确认）与 `--confirm`（仅擦除 `b_header`、`sync` 后重启自动引导至原厂 A 系统）。
+  - **LuCI 网页界面与 RPC**（`files/usr/share/rpcd/ucode/sr7410_system`、`files/usr/share/rpcd/acl.d/luci-app-sr7410-system.json`、`files/usr/share/luci/menu.d/luci-app-sr7410-system.json`、`files/www/luci-static/resources/view/system/switch-stock.js`）：新增 **系统 → 切回原厂系统** 页面，展示实时就绪状态与二次确认弹窗，免拆机免串口一键切回原厂 A 系统。
+- **修复 LuCI「不检查直接应用（apply_unchecked）」响应状态码**（`files/usr/share/ucode/luci/controller/admin/uci.uc`）：
+  - 在 `action_apply_unchecked()` 成功且无 ubus 错误时返回 `STATUS_NO_DATA`（HTTP `204`），修复前端在无异常返回 HTTP `200` 时的错误处理问题。
+- **叠加门禁与构建清单更新**：
+  - 同步更新 `scripts/apply_overlay.sh`（为 `sr7410-switch-stock`、`80_mount_root`、`sr7410_system`、`uci.uc`、`switch-stock.js` 及菜单/ACL 配置施加权限与语法门禁），并归档 `MANIFEST-V5R13-2258.json` 与实机 LuCI 截图 `docs/images/06-switch-stock-luci.png`。
+
+## V5R11 / V5R10 增量修复（2026-12-03 ~ 12-04 · SyncDial 服务触发修复）
 
 - **修复 SyncDial LuCI 保存应用与开机自启触发失效**（`files/etc/init.d/syncdial`、`files/usr/share/ucitrack/luci-app-syncdial.json`）：
   - 将 `/etc/init.d/syncdial` 从无常驻进程的 `USE_PROCD=1` 写法改为标准 `rc.common`（`START=99`），显式实现 `boot()` / `start()` / `reload()` / `restart()` 调用 `/bin/genwancfg`，避免 `procd` 一次性脚本无实例导致 `reload` 触发失效。
   - 新增 `/usr/share/ucitrack/luci-app-syncdial.json`（绑定 `config: "syncdial"` → `init: "syncdial"`），确保在 LuCI「多线多拨」页面点击“保存并应用”时由 `ucitrack` 自动重载 `syncdial` 服务并生成 `vwan*` / `mwan3` 配置。
   - 同步更新 `scripts/apply_overlay.sh`，为 `luci-app-syncdial.json` 施加 `0644` 权限并对 `etc/init.d/syncdial` 执行 `sh -n` 语法校验。
 
-## V5R10（2026-12-02 · 当前最终版）
+## V5R10（2026-12-02）
 
 - **LuCI 硬件概览无线频段识别修复**（`files/usr/share/rpcd/ucode/sr7410_hw`）：
   - 不再硬编码 `phy0` / `phy1` 与 5GHz/2.4GHz 的对应关系，改为按实际工作频率 `freq_mhz >= 5000` 动态判定频段，彻底避免 PCIe 枚举顺序变化导致概览页 2.4G/5G 标识错位。
