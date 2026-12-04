@@ -14,7 +14,9 @@
 - **修复 LuCI「不检查直接应用（apply_unchecked）」响应状态码**（`files/usr/share/ucode/luci/controller/admin/uci.uc`）：
   - 在 `action_apply_unchecked()` 成功且无 ubus 错误时返回 `STATUS_NO_DATA`（HTTP `204`），修复前端在无异常返回 HTTP `200` 时的错误处理问题。
 - **叠加门禁与构建清单更新**：
-  - 同步更新 `scripts/apply_overlay.sh`（为 `sr7410-switch-stock`、`80_mount_root`、`sr7410_system`、`uci.uc`、`switch-stock.js` 及菜单/ACL 配置施加权限与语法门禁），并归档 `MANIFEST-V5R13-2258.json` 与实机 LuCI 截图 `docs/images/06-switch-stock-luci.png`。
+  - 同步更新 `scripts/apply_overlay.sh`（为 `sr7410-switch-stock`、`80_mount_root`、`sr7410_system`、`uci.uc`、`switch-stock.js` 及菜单/ACL 配置施加权限与语法门禁，并预置 `etc/rc.d/S99syncdial -> ../init.d/syncdial` 以确保 `ucitrack` 开机自动注册多拨重载触发器），并归档 `MANIFEST-V5R13-2258.json` 与实机 LuCI 截图 `docs/images/06-switch-stock-luci.png`。
+- **默认 DHCP 抗干扰修复**（`files/etc/config/dhcp`）：
+  - 在 `config dhcp 'lan'` 中启用 `option force '1'`，避免 `br-lan` 存在 `zmesh0` 或上游同网段广播时 `dnsmasq` 拒绝提供 DHCPv4 地址。
 
 ## V5R11 / V5R10 增量修复（2026-12-03 ~ 12-04 · SyncDial 服务触发修复）
 

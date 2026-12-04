@@ -23,6 +23,12 @@ do
     [ -f "$ROOT/$rel" ] && chmod 0755 "$ROOT/$rel"
 done
 
+# Ensure syncdial init is enabled so ucitrack registers its reload trigger
+if [ -f "$ROOT/etc/init.d/syncdial" ]; then
+    mkdir -p "$ROOT/etc/rc.d"
+    ln -sf "../init.d/syncdial" "$ROOT/etc/rc.d/S99syncdial"
+fi
+
 # Restrict sensitive config files
 for rel in     etc/config/wireless     etc/config/network
 do
