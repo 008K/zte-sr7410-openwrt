@@ -18,7 +18,7 @@ SRC="$REPO_DIR/files"
 cp -a "$SRC/." "$ROOT/"
 
 # Enforce executable permissions on scripts/init/hotplug/uci-defaults
-for rel in     bin/genwancfg     sbin/tempinfo     usr/libexec/zx279133-wan-ports     usr/libexec/zte-mesh/attach     usr/libexec/zte-mesh/wlan-sync     usr/libexec/rpcd/luci.zte-mesh     usr/sbin/sr7410-status-led     etc/board.d/99-z-sr7410-physical-ports     etc/uci-defaults/98-sr7410-ppu5-eth0-migrate     etc/hotplug.d/iface/01-dialcheck     etc/hotplug.d/iface/01-mvifcreate     etc/hotplug.d/iface/95-sr7410-pppoe-rps     etc/init.d/done     etc/init.d/sr7410-cpufreq     etc/init.d/sr7410-cpufreq     etc/init.d/sr7410-feature-guard     etc/init.d/sr7410-irq-balance     etc/init.d/sr7410-status-led     etc/init.d/syncdial     etc/init.d/turboacc     etc/init.d/zte-mesh     etc/rc.local
+for rel in     bin/genwancfg     sbin/tempinfo     usr/libexec/zx279133-wan-ports     usr/libexec/zte-mesh/attach     usr/libexec/zte-mesh/wlan-sync     usr/libexec/rpcd/luci.zte-mesh     usr/sbin/sr7410-status-led     etc/board.d/99-z-sr7410-physical-ports     etc/uci-defaults/98-sr7410-ppu5-eth0-migrate     etc/hotplug.d/iface/01-dialcheck     etc/hotplug.d/iface/01-mvifcreate     etc/hotplug.d/iface/95-sr7410-pppoe-rps     etc/init.d/done     etc/init.d/sr7410-cpufreq     etc/init.d/sr7410-feature-guard     etc/init.d/sr7410-irq-balance     etc/init.d/sr7410-status-led     etc/init.d/syncdial     etc/init.d/turboacc     etc/init.d/zte-mesh     etc/rc.local
 do
     [ -f "$ROOT/$rel" ] && chmod 0755 "$ROOT/$rel"
 done
@@ -30,7 +30,7 @@ do
 done
 
 # Enforce 0644 on LuCI/rpcd/ucode assets
-for rel in     etc/board.json     etc/sr7410-feature-kernel.json     usr/share/rpcd/ucode/sr7410_hw     usr/share/rpcd/ucode/luci     usr/share/rpcd/acl.d/luci-mod-status-index-sr7410.json     usr/share/rpcd/acl.d/luci-app-zte-mesh.json     www/luci-static/resources/view/status/include/15_sr7410_hw.js     www/luci-static/resources/view/status/include/29_ports.js     www/luci-static/resources/view/network/zte-mesh.js
+for rel in     etc/board.json     etc/sr7410-feature-kernel.json     usr/share/rpcd/ucode/sr7410_hw     usr/share/rpcd/ucode/luci     usr/share/rpcd/acl.d/luci-mod-status-index-sr7410.json     usr/share/rpcd/acl.d/luci-app-zte-mesh.json     usr/share/ucitrack/luci-app-syncdial.json     www/luci-static/resources/view/status/include/15_sr7410_hw.js     www/luci-static/resources/view/status/include/29_ports.js     www/luci-static/resources/view/network/zte-mesh.js
 do
     [ -f "$ROOT/$rel" ] && chmod 0644 "$ROOT/$rel"
 done
@@ -39,7 +39,7 @@ done
 find "$ROOT" -type f -perm -0002 -exec chmod go-w {} +
 
 # Verify shell syntax on core scripts
-for rel in     bin/genwancfg     sbin/tempinfo     usr/libexec/zx279133-wan-ports     etc/init.d/sr7410-feature-guard     etc/board.d/99-z-sr7410-physical-ports     etc/uci-defaults/98-sr7410-ppu5-eth0-migrate     etc/init.d/done
+for rel in     bin/genwancfg     sbin/tempinfo     usr/libexec/zx279133-wan-ports     etc/init.d/sr7410-feature-guard     etc/board.d/99-z-sr7410-physical-ports     etc/uci-defaults/98-sr7410-ppu5-eth0-migrate     etc/init.d/done     etc/init.d/syncdial
 do
     [ -f "$ROOT/$rel" ] && sh -n "$ROOT/$rel"
 done

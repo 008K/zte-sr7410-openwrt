@@ -1,12 +1,18 @@
 #!/bin/sh /etc/rc.common
-START=98
-USE_PROCD=1
-start_service() {
- /bin/genwancfg
+START=99
+
+boot() {
+	/bin/genwancfg
 }
-reload_service() {
- /bin/genwancfg
+
+start() {
+	/bin/genwancfg
 }
-service_triggers() {
- procd_add_reload_trigger syncdial
+
+reload() {
+	/bin/genwancfg
+}
+
+restart() {
+	/bin/genwancfg
 }

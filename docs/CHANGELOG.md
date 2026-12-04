@@ -4,6 +4,13 @@
 
 ---
 
+## V5R10 增量修复（2026-12-03 · SyncDial 服务触发修复）
+
+- **修复 SyncDial LuCI 保存应用与开机自启触发失效**（`files/etc/init.d/syncdial`、`files/usr/share/ucitrack/luci-app-syncdial.json`）：
+  - 将 `/etc/init.d/syncdial` 从无常驻进程的 `USE_PROCD=1` 写法改为标准 `rc.common`（`START=99`），显式实现 `boot()` / `start()` / `reload()` / `restart()` 调用 `/bin/genwancfg`，避免 `procd` 一次性脚本无实例导致 `reload` 触发失效。
+  - 新增 `/usr/share/ucitrack/luci-app-syncdial.json`（绑定 `config: "syncdial"` → `init: "syncdial"`），确保在 LuCI「多线多拨」页面点击“保存并应用”时由 `ucitrack` 自动重载 `syncdial` 服务并生成 `vwan*` / `mwan3` 配置。
+  - 同步更新 `scripts/apply_overlay.sh`，为 `luci-app-syncdial.json` 施加 `0644` 权限并对 `etc/init.d/syncdial` 执行 `sh -n` 语法校验。
+
 ## V5R10（2026-12-02 · 当前最终版）
 
 - **LuCI 硬件概览无线频段识别修复**（`files/usr/share/rpcd/ucode/sr7410_hw`）：

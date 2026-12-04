@@ -129,6 +129,7 @@ Kernel `#2258` 已将内核网络设备命名与路由器背面物理丝印 **10
 
 ### 4. 多线多拨（SyncDial + MWAN3）无损修复
 - 重构 `/bin/genwancfg` 与 SyncDial LuCI/Init/Hotplug：仅接管 `vwan*` 虚拟接口，**不再破坏物理主 WAN 连接或全局强杀 `pppd`**；规范 `mwan3` 策略名 `sd_balanced` 与规则 `sd_default_v4`，支持 DHCP 与 PPPoE 上联多拨。
+- 补齐 `/usr/share/ucitrack/luci-app-syncdial.json` 并将 `/etc/init.d/syncdial` 切换为标准 `rc.common`（`START=99`，含 `boot/start/reload/restart`），修复 LuCI「保存并应用」与开机自启无法可靠触发 `/bin/genwancfg` 的问题。
 
 ### 5. LuCI 专属硬件监控、状态灯与 ZTE EasyMesh
 - **LuCI 概览实时监控卡片**（`15_sr7410_hw.js` + `sr7410_hw`）：一目了然查看 SoC 温度、CPU 频率、双频 Wi-Fi（V5R10 按实际 `freq_mhz >= 5000` 精准判定频段）、五口速率、NPU 硬件卸载与软件流表状态。
