@@ -4,7 +4,22 @@
 
 ---
 
-## V5R12 ~ V5R13（2026-12-04 · 当前最终版 · 新增一键切回原厂系统 & LuCI 修复）
+## V5R13 增量优化（2026-12-05 · 无线自愈守护、全链路 RPS/RFS 与低延迟网络调优）
+
+- **新增 Wi-Fi 射频假死自愈守护 `sr7410-wifi-watchdog`**（`files/usr/sbin/sr7410-wifi-watchdog`、`files/etc/init.d/sr7410-wifi-watchdog`、`scripts/apply_overlay.sh`）：
+  - 针对跨 PHY 国家码更新或配置重载后偶发 `phy0-ap0` 内核态 `link down` / 丢失信道、而 `netifd`/`hostapd` 仍报 `ENABLED` 并持续输出 `Failed to set beacon parameters` 的状态脱节问题，新增 `procd` 托管的 30 秒周期巡检守护进程。
+  - 精确区分 **丢失信道**（连续 2 周期 / 60 秒自动 `wifi down/up` 自愈）与 **60 秒 DFS CAC 静默检测**（已分配信道但 `operstate` 暂为 `down` 时等待 4 周期 / 120 秒，避免打断正常 CAC）。
+  - 在无线接口重建或晚于 `packet_steering` 启动后，自动维持 `phy0-ap0` / `phy1-ap0` 的 `rps_cpus=3` 与 `rps_flow_cnt=2048`。
+  - 已纳入 `scripts/apply_overlay.sh` 的 `0755` 权限、`S99sr7410-wifi-watchdog` 开机自启软链与 `sh -n` 语法门禁。
+- **修复 `sysctl` 优化中断与低延迟 TCP 参数增强**（`files/etc/sysctl.d/99-sr7410-opt.conf`）：
+  - 移除在 Linux `6.18.38+` 内核触发 `Invalid argument` 并导致后续所有参数加载中断的 `net.core.netdev_budget_usecs=4000`，同时移除将 `nf_conntrack_max` 从 `65536` 改小的 `32768` 覆盖项，确保 `net.core.rps_sock_flow_entries=32768`、`tcp_fastopen=3`、`tcp_mtu_probing=1` 及连接跟踪超时优化开机零报错生效。
+  - 新增 `net.ipv4.tcp_slow_start_after_idle=0`（消除长连接空闲后的慢启动延迟）与 `net.ipv4.tcp_notsent_lowat=131072`（配合 BBR 抑制发送端 Bufferbloat 排队延迟）。
+- **开启全接口双核 RPS + RFS 流亲和调度**（`files/etc/config/network`、`files/etc/hotplug.d/iface/95-sr7410-pppoe-rps`）：
+  - 将 `network.globals.steering_flows` 与 `95-sr7410-pppoe-rps` 中的 `rps_flow_cnt` 由 `128` 提升至 `2048`，并覆盖 `eth0`、`lan1`、`lan-cpu0~2`、`phy0-ap0`、`phy1-ap0`、`pppoe-wan` 全量接口，消除 `eth0` 软硬中断同核拥堵与 RX 丢包。
+- **更新主路由千兆直连无线测速实拍**（`README.md`、`docs/images/09-speedtest-wifi6-160mhz.jpg`）：
+  - 实测 5GHz 信道 36 `EHT160`（PCIe Gen3 `8.0 GT/s`，底噪 `-98 dBm`）+ NPU 硬件流表卸载下，Wi-Fi 6 终端直连 1000M 宽带跑出 **下行 `1128.11 Mbps` / 上行 `68.66 Mbps` / Ping `8 ms`**。
+
+## V5R12 ~ V5R13（2026-12-04 · 新增一键切回原厂系统 & LuCI 修复）
 
 - **新增「切回原厂 A 系统」双系统切换功能（DTS + Preinit + CLI + LuCI 全链路）**：
   - **设备树精确分区切分**（`dts/sr7410-persistent-bdata.dts`）：将原厂只读配置区 `usercfg` + `defcfg` 合并为 `oem_cfg`（`mtd3`, `0x400000`, `4 MiB`, `read-only`）；原厂 A 槽 `kernel1`（`mtd4`, `[0x800000, 0x5800000)`）与 B 槽镜像区 `kernel2`（`mtd5`, `[0x5800000, 0x93e0000)`）全程只读保护；单独划出 B 槽尾部 128 KiB 启动校验头为可写分区 `b_header`（`mtd6`, `[0x93e0000, 0x9400000)`），同时保持 `mtd7` (`rootfs_data`, 20 MiB) 与 `mtd8` (`rootfs`, `root=/dev/mtdblock8`) 分区编号不变。
