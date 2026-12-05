@@ -5,7 +5,8 @@
 # its channel or link (e.g. after cross-PHY country/reload events).
 
 INTERVAL=30
-FAIL_THRESHOLD=2
+FAIL_THRESHOLD_NOCHAN=2
+FAIL_THRESHOLD_DOWN=4
 
 get_fail_count() {
 	eval "printf '%s' \"\${FAIL_CNT_$1:-0}\""
@@ -37,6 +38,7 @@ check_radio() {
 
 	ifname="$(printf '%s' "$status_json" | jsonfilter -e "@.${radio}.interfaces[0].ifname" 2>/dev/null || true)"
 	stale=0
+	threshold="$FAIL_THRESHOLD_NOCHAN"
 	reason=""
 
 	if [ "$up" != "true" ] && [ "$autostart" = "true" ]; then
@@ -56,12 +58,21 @@ check_radio() {
 		fi
 
 		opstate="$(cat "/sys/class/net/${ifname}/operstate" 2>/dev/null || echo missing)"
-		if [ "$opstate" != "up" ]; then
+		has_chan=0
+		if iw dev "$ifname" info 2>/dev/null | grep -q 'channel '; then
+			has_chan=1
+		fi
+
+		if [ "$has_chan" -ne 1 ]; then
 			stale=1
-			reason="operstate=$opstate"
-		elif ! iw dev "$ifname" info 2>/dev/null | grep -q 'channel '; then
-			stale=1
+			threshold="$FAIL_THRESHOLD_NOCHAN"
 			reason="no_channel"
+		elif [ "$opstate" != "up" ]; then
+			# During 60s DFS CAC, channel is assigned while operstate stays down
+			# and hostapd ubus object is not registered yet; wait 120s before recovery.
+			stale=1
+			threshold="$FAIL_THRESHOLD_DOWN"
+			reason="operstate=$opstate"
 		fi
 	fi
 
@@ -74,7 +85,7 @@ check_radio() {
 	cnt=$((cnt + 1))
 	set_fail_count "$radio" "$cnt"
 
-	if [ "$cnt" -ge "$FAIL_THRESHOLD" ]; then
+	if [ "$cnt" -ge "$threshold" ]; then
 		logger -t sr7410-wifi-watchdog "Recovering ${radio} (${ifname:-none}): ${reason}"
 		set_fail_count "$radio" 0
 		wifi down "$radio" >/dev/null 2>&1 || true
@@ -83,7 +94,7 @@ check_radio() {
 	fi
 }
 
-sleep 30
+sleep 45
 
 while true; do
 	status_json="$(ubus -S call network.wireless status 2>/dev/null || true)"
