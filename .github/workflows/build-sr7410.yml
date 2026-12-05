@@ -98,7 +98,24 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            device-tree-compiler gcc-aarch64-linux-gnu file
+            device-tree-compiler gcc-aarch64-linux-gnu libc6-dev-arm64-cross \
+            linux-libc-dev-arm64-cross binutils-aarch64-linux-gnu file
+
+          # gcc-aarch64-linux-gnu only Recommends its libc and uapi headers.
+          # Without them the driver still runs but falls back to the host
+          # /usr/include and picks x86 headers, which then fails on asm/ioctl.h.
+          if [ ! -f /usr/aarch64-linux-gnu/include/asm/ioctl.h ]; then
+            sudo apt-get install -y --no-install-recommends \
+              libc6-dev-arm64-cross linux-libc-dev-arm64-cross
+          fi
+          for header in asm/ioctl.h linux/gpio.h; do
+            if [ ! -f "/usr/aarch64-linux-gnu/include/$header" ]; then
+              echo "::error::/usr/aarch64-linux-gnu/include/$header is missing"
+              aarch64-linux-gnu-gcc -E -Wp,-v -x c /dev/null 2>&1 | \
+                sed -n '/search starts here/,/End of search list/p' || true
+              exit 1
+            fi
+          done
 
       - name: Compile and check the persistent-bdata DTB
         run: |
@@ -136,9 +153,14 @@ jobs:
 
       - name: Cross-compile the LED daemon
         run: |
-          aarch64-linux-gnu-gcc -O2 -Wall -Wextra -s \
+          # Force the aarch64 sysroot headers ahead of the host /usr/include,
+          # and link statically because the router has no glibc.
+          aarch64-linux-gnu-gcc -O2 -Wall -Wextra -static -s \
+            -isystem /usr/aarch64-linux-gnu/include \
             src/ledgpio/ledgpio.c -o dist/sr7410-ledgpio
-          file dist/sr7410-ledgpio
+          file dist/sr7410-ledgpio | tee /dev/stderr | grep -q 'ARM aarch64'
+          file dist/sr7410-ledgpio | grep -q 'statically linked'
+          aarch64-linux-gnu-readelf -h dist/sr7410-ledgpio | grep -q 'AArch64'
 
       - uses: actions/upload-artifact@v4
         with:
