@@ -273,37 +273,69 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
-          cat > .config <<EOF
+          # The selections live in a seed file so they can be re-applied
+          # verbatim for the second defconfig pass below.
+          seed=.config.seed
+          cat > "$seed" <<EOF
           CONFIG_TARGET_zte=y
           CONFIG_TARGET_zte_zx279133=y
           CONFIG_TARGET_ROOTFS_SQUASHFS=y
           # CONFIG_TARGET_ROOTFS_INITRAMFS is not set
           # CONFIG_TARGET_ROOTFS_CPIOGZ is not set
           CONFIG_EXTERNAL_KERNEL_TREE="$src/linux"
+          CONFIG_PACKAGE_luci-base=y
           CONFIG_LUCI_LANG_zh_Hans=y
           CONFIG_PACKAGE_luci-app-firewall=y
           CONFIG_PACKAGE_luci-theme-argon=y
+          CONFIG_PACKAGE_luci-i18n-base-zh-cn=y
+          CONFIG_PACKAGE_luci-i18n-firewall-zh-cn=y
           EOF
 
-          # luci-i18n-* symbols have no prompt, so they can only be enabled
-          # through the LUCI_LANG_zh_Hans selector above.
+          # luci-base is selected explicitly: the zh_Hans translation packages
+          # depend on PACKAGE_luci-base, and Kconfig drops any symbol whose
+          # dependency is still unset when .config is read, which is what
+          # happened to the LUCI_LANG_zh_Hans selector.
           if [ "$WIFI" = "true" ]; then
-            echo 'CONFIG_PACKAGE_ath12k-firmware-qcn9274=y' >> .config
+            echo 'CONFIG_PACKAGE_ath12k-firmware-qcn9274=y' >> "$seed"
           fi
-          cat "$src/configs/sr7410-packages.config" >> .config
+          cat "$src/configs/sr7410-packages.config" >> "$seed"
 
+          # Two passes: the first resolves the package dependency graph, the
+          # second settles the selections that only become valid once their
+          # dependencies (luci-base) are enabled. Re-appending the seed is
+          # safe, the last assignment of a symbol wins.
+          cp "$seed" .config
+          make defconfig
+          cat "$seed" >> .config
           make defconfig
 
           # `make defconfig` rebuilds .config from Kconfig and clears the
           # external-tree string (it has no prompt), so restore it afterwards.
           printf '\nCONFIG_EXTERNAL_KERNEL_TREE="%s"\n' "$src/linux" >> .config
 
-          grep -Fx 'CONFIG_TARGET_zte_zx279133=y' .config
-          grep -Fx 'CONFIG_TARGET_ROOTFS_SQUASHFS=y' .config
-          grep -Fx 'CONFIG_LUCI_LANG_zh_Hans=y' .config
-          grep -Fx 'CONFIG_PACKAGE_luci-theme-argon=y' .config
-          grep -Fx 'CONFIG_PACKAGE_luci-app-firewall=y' .config
-          grep -Fx "CONFIG_EXTERNAL_KERNEL_TREE=\"$src/linux\"" .config
+          check() {
+            if ! grep -Fxq "$1" .config; then
+              echo "::error::$1 is missing from .config after make defconfig"
+              echo "===== luci/target symbols in .config ====="
+              grep -Ei 'luci|ath12k|EXTERNAL_KERNEL|ROOTFS|TARGET_zte' .config || true
+              echo "===== end ====="
+              exit 1
+            fi
+          }
+
+          check 'CONFIG_TARGET_zte_zx279133=y'
+          check 'CONFIG_TARGET_ROOTFS_SQUASHFS=y'
+          check 'CONFIG_PACKAGE_luci-base=y'
+          check 'CONFIG_PACKAGE_luci-theme-argon=y'
+          check 'CONFIG_PACKAGE_luci-app-firewall=y'
+          check 'CONFIG_PACKAGE_luci-i18n-base-zh-cn=y'
+          check "CONFIG_EXTERNAL_KERNEL_TREE=\"$src/linux\""
+
+          # Optional: the selector only drives the default of every other
+          # luci-i18n-*-zh-cn package, the two above are what this image needs.
+          if ! grep -Fxq 'CONFIG_LUCI_LANG_zh_Hans=y' .config; then
+            echo "::warning::CONFIG_LUCI_LANG_zh_Hans was dropped by make defconfig; only the explicitly selected zh-cn packages will be installed"
+          fi
 
           if grep -Fxq 'CONFIG_TARGET_ROOTFS_INITRAMFS=y' .config; then
             echo "::error::the rootfs must not be an initramfs"
