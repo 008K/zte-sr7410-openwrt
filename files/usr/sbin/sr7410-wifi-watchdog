@@ -78,6 +78,12 @@ check_radio() {
 
 	if [ "$stale" -eq 0 ]; then
 		set_fail_count "$radio" 0
+		# Keep wireless RPS/RFS active even if iface was created after packet_steering
+		for q in /sys/class/net/"$ifname"/queues/rx-*; do
+			[ -d "$q" ] || continue
+			[ "$(cat "$q/rps_cpus" 2>/dev/null)" = "3" ] || echo 3 > "$q/rps_cpus" 2>/dev/null || true
+			[ "$(cat "$q/rps_flow_cnt" 2>/dev/null)" = "2048" ] || echo 2048 > "$q/rps_flow_cnt" 2>/dev/null || true
+		done
 		return 0
 	fi
 
