@@ -52,7 +52,7 @@ on:
       kernel_ref:
         description: "Prepared kernel branch or full commit"
         type: string
-        default: codex/sr1010-mainline
+        default: 5051bf5d1e656405826f57802ae416162b1c2c1f
   push:
     branches: [main]
     paths:
