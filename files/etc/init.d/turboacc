@@ -7,6 +7,11 @@ apply_acceleration() {
  sw=$(uci -q get turboacc.config.sw_flow); [ "$sw" = 1 ] || sw=0
  hw=$(uci -q get turboacc.config.hw_flow); [ "$hw" = 1 ] || hw=0
  [ "$sw" = 1 ] || hw=0
+ if [ "$(uci -q get openclash.config.enable)" = 1 ]; then
+  case "$(uci -q get openclash.config.en_mode)" in
+   *tun*) sw=0; hw=0 ;;
+  esac
+ fi
  # Offload bypasses shaping/classification. Do not silently defeat a speed cap.
  if [ "$sw" = 1 ]; then
   for cfg in sqm qos eqos; do

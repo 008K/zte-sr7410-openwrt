@@ -21,6 +21,7 @@ mkdir "$LOCK" 2>/dev/null || exit 0
 
 (
 	sleep 3
+	[ -x /etc/init.d/sr7410-feature-guard ] && /etc/init.d/sr7410-feature-guard reload >/dev/null 2>&1 || true
 	if [ -s /var/etc/openclash.include ]; then
 		/etc/init.d/openclash reload "firewall" >/dev/null 2>&1 || true
 		logger -t sr7410-openclash "Reloaded OpenClash firewall after $INTERFACE ifup"

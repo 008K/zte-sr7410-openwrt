@@ -20,7 +20,6 @@ apply_guard() {
 	done
 	if [ "$(uci -q get openclash.config.enable)" = "1" ]; then
 		oc_enabled=1
-		disable_hw=1
 		oc_mode="$(uci -q get openclash.config.en_mode)"
 		case "$oc_mode" in
 			*tun*) disable_all=1 ;;
