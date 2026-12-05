@@ -264,6 +264,15 @@ jobs:
         run: |
           src="$GITHUB_WORKSPACE"
 
+          # Feeds must be installed before .config exists: scripts/feeds calls
+          # `make defconfig` on an existing .config (refresh_config), and at that
+          # point package/feeds/* is still empty, so every symbol provided by a
+          # feed (LUCI_LANG_zh_Hans, luci-theme-argon, luci-app-firewall,
+          # luci-i18n-*) is unknown to Kconfig and is dropped from .config
+          # without a warning.
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
           cat > .config <<EOF
           CONFIG_TARGET_zte=y
           CONFIG_TARGET_zte_zx279133=y
@@ -283,8 +292,6 @@ jobs:
           fi
           cat "$src/configs/sr7410-packages.config" >> .config
 
-          ./scripts/feeds update -a
-          ./scripts/feeds install -a
           make defconfig
 
           # `make defconfig` rebuilds .config from Kconfig and clears the
@@ -294,6 +301,8 @@ jobs:
           grep -Fx 'CONFIG_TARGET_zte_zx279133=y' .config
           grep -Fx 'CONFIG_TARGET_ROOTFS_SQUASHFS=y' .config
           grep -Fx 'CONFIG_LUCI_LANG_zh_Hans=y' .config
+          grep -Fx 'CONFIG_PACKAGE_luci-theme-argon=y' .config
+          grep -Fx 'CONFIG_PACKAGE_luci-app-firewall=y' .config
           grep -Fx "CONFIG_EXTERNAL_KERNEL_TREE=\"$src/linux\"" .config
 
           if grep -Fxq 'CONFIG_TARGET_ROOTFS_INITRAMFS=y' .config; then
