@@ -6,7 +6,7 @@ config interface 'loopback'
 
 config globals 'globals'
 	option packet_steering '2'
-	option steering_flows '128'
+	option steering_flows '2048'
 
 config device 'lan_bridge'
 	option name 'br-lan'
