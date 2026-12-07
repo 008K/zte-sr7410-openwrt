@@ -1,9 +1,9 @@
 #!/bin/sh
 [ "$ACTION" = ifup ] || exit 0
-for dev in pppoe-wan lan1 eth0 phy0-ap0 phy1-ap0; do
+for dev in pppoe-wan lan1 eth0 lan-cpu0 lan-cpu1 lan-cpu2 phy0-ap0 phy1-ap0; do
 	for q in /sys/class/net/$dev/queues/rx-*; do
 		[ -d "$q" ] || continue
 		echo 3 > "$q/rps_cpus" 2>/dev/null || true
-		echo 128 > "$q/rps_flow_cnt" 2>/dev/null || true
+		echo 2048 > "$q/rps_flow_cnt" 2>/dev/null || true
 	done
 done

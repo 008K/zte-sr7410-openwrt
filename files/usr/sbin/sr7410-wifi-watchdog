@@ -1,0 +1,114 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Watchdog for SR7410 Wi-Fi radios: recovers stale AP interfaces where
+# netifd/hostapd still report ENABLED while the kernel interface has lost
+# its channel or link (e.g. after cross-PHY country/reload events).
+
+INTERVAL=30
+FAIL_THRESHOLD_NOCHAN=2
+FAIL_THRESHOLD_DOWN=4
+
+get_fail_count() {
+	eval "printf '%s' \"\${FAIL_CNT_$1:-0}\""
+}
+
+set_fail_count() {
+	eval "FAIL_CNT_$1=$2"
+}
+
+check_radio() {
+	radio="$1"
+	status_json="$2"
+
+	disabled="$(uci -q get "wireless.${radio}.disabled" || echo 0)"
+	if [ "$disabled" = "1" ]; then
+		set_fail_count "$radio" 0
+		return 0
+	fi
+
+	up="$(printf '%s' "$status_json" | jsonfilter -e "@.${radio}.up" 2>/dev/null || true)"
+	pending="$(printf '%s' "$status_json" | jsonfilter -e "@.${radio}.pending" 2>/dev/null || true)"
+	autostart="$(printf '%s' "$status_json" | jsonfilter -e "@.${radio}.autostart" 2>/dev/null || true)"
+
+	# Skip while netifd is actively bringing the radio up/down
+	if [ "$pending" = "true" ]; then
+		set_fail_count "$radio" 0
+		return 0
+	fi
+
+	ifname="$(printf '%s' "$status_json" | jsonfilter -e "@.${radio}.interfaces[0].ifname" 2>/dev/null || true)"
+	stale=0
+	threshold="$FAIL_THRESHOLD_NOCHAN"
+	reason=""
+
+	if [ "$up" != "true" ] && [ "$autostart" = "true" ]; then
+		stale=1
+		reason="up=$up"
+	elif [ -z "$ifname" ]; then
+		stale=1
+		reason="no_ifname"
+	else
+		hostapd_json="$(ubus -S call "hostapd.${ifname}" get_status 2>/dev/null || true)"
+		if [ -n "$hostapd_json" ]; then
+			cac_active="$(printf '%s' "$hostapd_json" | jsonfilter -e '@.dfs.cac_active' 2>/dev/null || true)"
+			if [ "$cac_active" = "true" ]; then
+				set_fail_count "$radio" 0
+				return 0
+			fi
+		fi
+
+		opstate="$(cat "/sys/class/net/${ifname}/operstate" 2>/dev/null || echo missing)"
+		has_chan=0
+		if iw dev "$ifname" info 2>/dev/null | grep -q 'channel '; then
+			has_chan=1
+		fi
+
+		if [ "$has_chan" -ne 1 ]; then
+			stale=1
+			threshold="$FAIL_THRESHOLD_NOCHAN"
+			reason="no_channel"
+		elif [ "$opstate" != "up" ]; then
+			# During 60s DFS CAC, channel is assigned while operstate stays down
+			# and hostapd ubus object is not registered yet; wait 120s before recovery.
+			stale=1
+			threshold="$FAIL_THRESHOLD_DOWN"
+			reason="operstate=$opstate"
+		fi
+	fi
+
+	if [ "$stale" -eq 0 ]; then
+		set_fail_count "$radio" 0
+		# Keep wireless RPS/RFS active even if iface was created after packet_steering
+		for q in /sys/class/net/"$ifname"/queues/rx-*; do
+			[ -d "$q" ] || continue
+			[ "$(cat "$q/rps_cpus" 2>/dev/null)" = "3" ] || echo 3 > "$q/rps_cpus" 2>/dev/null || true
+			[ "$(cat "$q/rps_flow_cnt" 2>/dev/null)" = "2048" ] || echo 2048 > "$q/rps_flow_cnt" 2>/dev/null || true
+		done
+		return 0
+	fi
+
+	cnt="$(get_fail_count "$radio")"
+	cnt=$((cnt + 1))
+	set_fail_count "$radio" "$cnt"
+
+	if [ "$cnt" -ge "$threshold" ]; then
+		logger -t sr7410-wifi-watchdog "Recovering ${radio} (${ifname:-none}): ${reason}"
+		set_fail_count "$radio" 0
+		wifi down "$radio" >/dev/null 2>&1 || true
+		sleep 2
+		wifi up "$radio" >/dev/null 2>&1 || true
+	fi
+}
+
+sleep 45
+
+while true; do
+	status_json="$(ubus -S call network.wireless status 2>/dev/null || true)"
+	if [ -n "$status_json" ]; then
+		radios="$(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-device$/\1/p')"
+		for radio in $radios; do
+			check_radio "$radio" "$status_json"
+		done
+	fi
+	sleep "$INTERVAL"
+done

@@ -5,6 +5,7 @@ config dnsmasq
 	option port '53'
 	option domainneeded '1'
 	option boguspriv '1'
+	option rebind_protection '0'
 	option authoritative '1'
 	option domain 'lan'
 	option local '/lan/'
