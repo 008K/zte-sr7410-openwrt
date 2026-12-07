@@ -4,12 +4,13 @@
 
 ---
 
-## V5R13 增量优化（2026-12-05 ~ 12-06 · 防断流修复、无线自愈守护与低延迟调优）
+## V5R13 增量优化（2026-12-05 ~ 12-07 · 防断流修复、无线自愈守护与低延迟调优）
 
-- **修复多终端高并发视频时偶发卡顿断流**（`files/etc/sysctl.d/99-sr7410-opt.conf`、`files/etc/config/dhcp`）：
+- **修复多终端高并发视频与测速时偶发卡顿/闪断**（`files/etc/sysctl.d/99-sr7410-opt.conf`、`files/etc/config/dhcp`、`files/etc/config/nlbwmon`、`files/etc/config/wireless`）：
   - **消除串口 `printk` 同步阻塞软中断**：将 `kernel.printk` 设为 `3 4 1 3`（仅 `KERN_ERR` 及以上严重错误同步输出至 115200 串口），避免 5G 多用户 MU-MIMO/OFDMA 触发 `ath12k` `HTT PPDU STATS`（`KERN_WARNING`）高频刷串口、每条硬阻塞内核 ~8.8 ms 导致的周期性软中断卡顿与视频断流。
   - **关闭 `dnsmasq` DNS 重绑定误拦截**：在 `config dnsmasq` 中设置 `option rebind_protection '0'`，解决在 OpenClash `fake-ip` 及国内视频/CDN 调度场景下 `dnsmasq` 误判 `possible DNS-rebind attack detected` 并丢弃 `info6.video.qq.com` 等域名解析导致的电视/手机断流问题。
-  - **实机同步调大 `nlbwmon` Netlink 缓冲**：将 `nlbwmon` 的 `netlink_buffer_size` 由 `512 KiB` 提升至 `2 MiB`（`2097152`），消除 `Netlink receive failure: Out of memory / No buffer space available` 告警。
+  - **持久化扩容 `nlbwmon` Netlink 缓冲**：新增默认配置 `files/etc/config/nlbwmon`，将 `netlink_buffer_size` 由 `512 KiB` 提升至 `2 MiB`（`2097152`），彻底消除高并发下 `Netlink receive failure: Out of memory / No buffer space available` 告警。
+  - **5G 高并发防误踢**：确保 5G 接口 `default_radio0` 与仓库模板一致启用 `disassoc_low_ack='0'`，防止多终端同时满速测速时因瞬时 ACK 丢包触发误踢闪断。
 
 - **新增 Wi-Fi 射频假死自愈守护 `sr7410-wifi-watchdog`**（`files/usr/sbin/sr7410-wifi-watchdog`、`files/etc/init.d/sr7410-wifi-watchdog`、`scripts/apply_overlay.sh`）：
   - 针对跨 PHY 国家码更新或配置重载后偶发 `phy0-ap0` 内核态 `link down` / 丢失信道、而 `netifd`/`hostapd` 仍报 `ENABLED` 并持续输出 `Failed to set beacon parameters` 的状态脱节问题，新增 `procd` 托管的 30 秒周期巡检守护进程。
