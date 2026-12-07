@@ -2082,11 +2082,7 @@ int ath12k_wmi_p2p_go_bcn_ie(struct ath12k *ar, u32 vdev_id,
 	return ret;
 }
 
-#include "sr7410_bcn_tail.h"
 static bool sr7410_exact_oem_init;
-static bool sr7410_oem_bcn_tail;
-module_param(sr7410_oem_bcn_tail, bool, 0600);
-MODULE_PARM_DESC(sr7410_oem_bcn_tail, "SR7410 measured non-MLO beacon tail");
 
 int ath12k_wmi_bcn_tmpl(struct ath12k_link_vif *arvif,
 			struct ieee80211_mutable_offsets *offs,
@@ -2104,7 +2100,6 @@ int ath12k_wmi_bcn_tmpl(struct ath12k_link_vif *arvif,
 	struct wmi_tlv *tlv;
 	struct sk_buff *skb;
 	u32 ema_params = 0;
-	bool oem_tail = sr7410_oem_bcn_tail && sr7410_exact_oem_init;
 	void *ptr;
 	int ret, len;
 	size_t aligned_len = roundup(bcn->len, 4);
@@ -2118,8 +2113,6 @@ int ath12k_wmi_bcn_tmpl(struct ath12k_link_vif *arvif,
 	}
 
 	len = sizeof(*cmd) + sizeof(*bcn_prb_info) + TLV_HDR_SIZE + aligned_len;
-	if (oem_tail)
-		len += 32;
 
 	skb = ath12k_wmi_alloc_skb(wmi->wmi_ab, len);
 	if (!skb)
@@ -2170,16 +2163,12 @@ int ath12k_wmi_bcn_tmpl(struct ath12k_link_vif *arvif,
 	tlv->header = ath12k_wmi_tlv_hdr(WMI_TAG_ARRAY_BYTE, aligned_len);
 	memcpy(tlv->value, bcn->data, bcn->len);
 
-	if (oem_tail) {
-		ptr = tlv->value + aligned_len;
-		sr7410_bcn_tail_encode((__le32 *)ptr);
-	}
-	ath12k_dbg(ab, ATH12K_DBG_WMI, "SR7410_BCN_TEMPLATE pdev=%u vdev=%u frame=%u tim=%u fixed=%zu tail=%u bytes=%u\n",
+	ath12k_dbg(ab, ATH12K_DBG_WMI, "SR7410_BCN_TEMPLATE pdev=%u vdev=%u frame=%u tim=%u fixed=%zu bytes=%u\n",
 		    ar->pdev->pdev_id, vdev_id, bcn->len, offs->tim_offset,
-		    sizeof(*cmd), oem_tail ? 32 : 0, skb->len);
+		    sizeof(*cmd), skb->len);
 	ret = ath12k_wmi_cmd_send(wmi, skb, WMI_BCN_TMPL_CMDID);
-	ath12k_dbg(ab, ATH12K_DBG_WMI, "SR7410_BCN_SENT pdev=%u vdev=%u tail=%u rc=%d\n",
-		    ar->pdev->pdev_id, vdev_id, oem_tail ? 32 : 0, ret);
+	ath12k_dbg(ab, ATH12K_DBG_WMI, "SR7410_BCN_SENT pdev=%u vdev=%u rc=%d\n",
+		    ar->pdev->pdev_id, vdev_id, ret);
 	if (ret) {
 		ath12k_warn(ab, "failed to send WMI_BCN_TMPL_CMDID\n");
 		dev_kfree_skb(skb);
