@@ -1,6 +1,19 @@
 # SR7410 ImmortalWrt 25.12.1 优化修复演进记录（V5 → V5R13 / Kernel #2258）
 
-本文档记录中兴 SR7410（BE7200 Pro+ / ZX279133）在 ImmortalWrt 25.12.1 / Linux 6.18.38+ 上的最终优化与修复脉络，当前最新稳定版本为 **Kernel `#2258` + RootFS `V5R13`**（2026-12-04 实机冷启验收通过）。
+本文档记录中兴 SR7410（BE7200 Pro+ / ZX279133）在 ImmortalWrt 25.12.1 / Linux 6.18.38+ 上的最终优化与修复脉络，当前最新公开最终版为 **Kernel `#2258` + RootFS `V5R15`**（2026-12-07 集成全部最新优化并完成公开脱敏打包，配套免拆机 Windows SSH 图形刷机工具）。
+
+---
+
+## V5R15 公开最终优化版 + 免拆机 SSH 刷机工具（2026-12-07）
+
+- **打包面向社区的公开脱敏最终版固件（`Kernel #2258 / V5R15`）**：
+  - 完整固化 2026-12-05 ~ 12-07 全部实机优化（`kernel.printk=3 4 1 3` 消除串口软中断阻塞、`dnsmasq rebind_protection=0`、`nlbwmon` 2 MiB 缓冲、`sr7410-wifi-watchdog` 射频自愈守护与 DFS CAC 保护、全接口双核 RPS/RFS、双频 `disassoc_low_ack=0`、OpenClash 非 TUN 模式 NPU 兼容与 WAN 启动联动、SyncDial 多拨修复、LuCI/CLI 一键切回原厂 A 槽）。
+  - 执行彻底的公开脱敏与零全局可写文件门禁：清除 `/etc/dropbear/authorized_keys` 及预生成主机密钥、清除个人 OpenClash 订阅与个人 Wi-Fi/宽带/MAC 信息、`80MiB` 整槽镜像 Overlay 全区填充纯 `0xFF`、核验默认后台密码为公开文档密码 `Sr7410#Owrt2026`。
+  - 同步归档 `MANIFEST-V5R15-2258.json` 并在 GitHub Release `v5r15-2258` 发布一站式整合包与独立分区镜像。
+- **新增免拆机 Windows SSH 图形刷机工具（`tools/sr7410-ssh-flasher/`）**：
+  - 内置 49 KiB 全静态 ARM64 Linux MTD 刷写器（`sr7410_flash_b`），纯 SSH 通道流式传输与校验，零 SFTP / 零 `nandwrite` 依赖；
+  - 完整实现 6 重硬件安全门禁、刷前只读关键分区流式备份、本地 Header/Kernel/RootFS 数学级 CRC32 交叉校验、`Header-Last` 原子刷写、`dwVersionSerialNumber` 自动递增、Dry-Run 干跑预演与双系统一键切换；
+  - 新增图文刷机教程 [`docs/SSH-FLASHER-GUIDE.md`](SSH-FLASHER-GUIDE.md) 及实机界面截图 `docs/images/10~13-*.png`。
 
 ---
 

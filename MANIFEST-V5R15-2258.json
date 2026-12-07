@@ -1,0 +1,92 @@
+{
+  "status": "B_FINAL_2258_V5R15_PUBLIC_CLEAN_PACKAGED_AND_VERIFIED",
+  "release_type": "public-clean-sanitized",
+  "source_git_commit": "cf69b7f",
+  "build_date": "2026-12-07",
+  "kernel_build": 2258,
+  "defaults": {
+    "lan_ip": "192.168.5.1",
+    "hostname": "sr7410.lan",
+    "username": "root",
+    "password": "Sr7410#Owrt2026",
+    "wifi_5g_ssid": "SR7410-5G",
+    "wifi_2g_ssid": "SR7410-2.4G",
+    "wifi_password": "Sr7410#2026",
+    "wan_proto": "dhcp (eth0 2.5G WAN)"
+  },
+  "sanitization": {
+    "dropbear_authorized_keys_removed": true,
+    "dropbear_host_keys_removed": true,
+    "personal_wifi_mac_removed": true,
+    "personal_pppoe_removed": true,
+    "personal_openclash_subscription_removed": true,
+    "raw80_overlay_clean_0xff": true,
+    "world_writable_files": 0
+  },
+  "included_v5r15_optimizations": [
+    "kernel.printk=3 4 1 3 (eliminate 115200 UART printk softirq stalls under 5G MU-MIMO load)",
+    "dnsmasq rebind_protection=0 & lan dhcp force=1 (prevent CDN/fake-ip DNS rebind drops)",
+    "nlbwmon netlink_buffer_size=2097152 (2MiB persistent buffer)",
+    "sr7410-wifi-watchdog (30s procd daemon with 60s DFS CAC protection & RPS/RFS reapply)",
+    "full RFS/RPS steering (packet_steering=2, steering_flows=2048, rps_sock_flow_entries=32768)",
+    "default_radio0/1 disassoc_low_ack=0 (prevent high-load speedtest disassoc)",
+    "OpenClash non-TUN NPU hw_flow compatibility & WAN ifup ordering hotplug",
+    "A-slot read-only protection & one-click LuCI/CLI switch back to stock A-slot (b_header 128KiB)"
+  ],
+  "port_mapping": {
+    "eth0": "XMAC0 / PPU 5 / silkscreen WAN (2.5G)",
+    "lan1": "XMAC1 / PPU 6 / silkscreen LAN1 (2.5G)",
+    "lan-cpu0": "SMAC2 / PPU 3 / silkscreen LAN2 (1G)",
+    "lan-cpu2": "SMAC1 / PPU 2 / silkscreen LAN3 (1G)",
+    "lan-cpu1": "SMAC0 / PPU 1 / silkscreen LAN4 (1G)"
+  },
+  "Image_sha256": "363767d084e119babbad0b4e4d2974929102aaffa829db4bf8c6c081f7020859",
+  "DTB_sha256": "94881730204897d60171b2e86c5d631e8c6cba9049e17a6487298a8e4dab66d6",
+  "FIT_sha256": "2156a3e342224bae8bbba9eb848eb527fa50a8ca8490cced2d29eb5bae2c4ff9",
+  "FIT_bytes": 5364772,
+  "ath12k_sha256": "8d132d9d9b26b4b421359d82908f0b9f92cf08d5e30e21d5367ea7d0c0e9ad84",
+  "root_squashfs_sha256": "3533978b31004e73b07691fde902b12c27c7ddaaa7f4e0b6b90033cc2d3b1863",
+  "root_squashfs_bytes": 43003904,
+  "uboot_prefix_sha256": "103359735caa8fb63e5c3bf74d6de402116c9baf70685fdb836a7467d47d6e69",
+  "uboot_prefix_crc32": "c605f32e",
+  "A_readonly_in_B_FDT": true,
+  "flash_extents": {
+    "header_invalidate": {
+      "physical": 155058176,
+      "erase_len": 131072
+    },
+    "kernel": {
+      "file": "B-kernel-2258-V5R15.bin",
+      "physical": 93847552,
+      "erase_len": 5373952,
+      "write_len": 5373952,
+      "sha256": "efec6d83c197eacb8d7e8c45de5ef76149c31a8d5187463368d3f588c29e07c2",
+      "crc32": "7eac293e"
+    },
+    "root": {
+      "file": "B-root-2258-V5R15.bin",
+      "physical": 99221504,
+      "erase_len": 55836672,
+      "write_len": 43122688,
+      "sha256": "b5c6fbce2dd14ed94a7a55151a9742c5d5af5ba18d72845c6d6486ddc1431e69",
+      "crc32": "d83e47c2",
+      "padded_full_crc32": "c2855ba3"
+    },
+    "header_commit": {
+      "file": "B-header-LAST-2258-V5R15.bin",
+      "physical": 155058176,
+      "write_len": 131072,
+      "sha256": "b92ae86f1ec2f67b753de56dfa911d76b705c8e14230192febfedb62f08ea333",
+      "crc32": "4eeddf6a",
+      "inner_crc32": "be70b43b",
+      "outer_crc32": "2c0f2e63"
+    },
+    "full_slot_raw": {
+      "file": "B-FINAL-2258-V5R15.raw",
+      "physical": 92274688,
+      "bytes": 83886080,
+      "sha256": "38fe10e60b5db387ce8e2ee69cb45d7a210d1205d2641e11274c57603e7f13ce",
+      "crc32": "af47fbdd"
+    }
+  }
+}

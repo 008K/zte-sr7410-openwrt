@@ -2,9 +2,10 @@
 
 [![Target](https://img.shields.io/badge/Device-ZTE%20SR7410%20(BE7200%20Pro%2B)-blue)](#硬件规格与实测支持状态)
 [![OS](https://img.shields.io/badge/ImmortalWrt-25.12.1%20%7C%20Linux%206.18.38%2B-brightgreen)](#最新最终版核心优化与修复v5r13--kernel-2258)
+[![Release](https://img.shields.io/badge/Release-V5R15%20%2B%20SSH%20Flasher-success)](https://github.com/OYang66/zte-sr7410-openwrt/releases/tag/v5r15-2258)
 [![License](https://img.shields.io/badge/License-GPL--2.0--only-orange)](LICENSE)
 
-面向 **中兴问天 BE7200 Pro+（型号 `ZTE SR7410`，SoC `ZX279133`）** 的 **ImmortalWrt 25.12.1 / Linux 6.18.38+** 最终优化修复版源码与板级集成仓库（最新稳定版本：**Kernel `#2258` + RootFS `V5R13`**）。
+面向 **中兴问天 BE7200 Pro+（型号 `ZTE SR7410`，SoC `ZX279133`）** 的 **ImmortalWrt 25.12.1 / Linux 6.18.38+** 最终优化修复版源码与板级集成仓库（最新公开最终版：**Kernel `#2258` + RootFS `V5R15`**（集成全部最新防断流/自愈/低延迟优化，配套免拆机 Windows SSH 刷机工具））。
 
 本仓库完整收录最新最终版的内核驱动修复、设备树（DTS）、系统守护脚本、LuCI 硬件监控面板、LuCI/CLI 一键切回原厂 A 系统功能、SyncDial 多线多拨修复、双系统防变砖准入机制、公共默认配置模板及 FIT 构建/校验工具，**已彻底清除所有个人私有信息（无个人 Wi-Fi 密码、无个人 SSH 密钥、无本机 MAC/射频校准及宽带凭据）**，方便社区用户直接参考、构建与部署。
 
@@ -16,6 +17,7 @@
 
 ## 目录
 
+- [免拆机 SSH 一键刷机与固件下载（推荐 · V5R15 / Kernel #2258）](#免拆机-ssh-一键刷机与固件下载推荐--v5r15--kernel-2258)
 - [实机运行截图](#实机运行截图)
 - [无线测速对比（ImmortalWrt vs 原厂系统）](#无线测速对比immortalwrt-vs-原厂系统)
 - [默认访问地址与密码（刷机后必看）](#默认访问地址与密码刷机后必看)
@@ -28,6 +30,21 @@
 - [仓库目录结构](#仓库目录结构)
 - [校验清单与版本历史](#校验清单与版本历史)
 - [致谢与声明](#致谢与声明)
+
+---
+
+## 免拆机 SSH 一键刷机与固件下载（推荐 · V5R15 / Kernel #2258）
+
+> 🚀 **不想拆机、不想焊 TTL？** 只要先开启原厂系统 SSH（开启方法请参考 **[OwnDing/zte-sr7410](https://github.com/OwnDing/zte-sr7410)** 或其他开源教程），即可直接使用本仓库配套的 Windows 图形工具 **`SR7410-SSH-Flasher.exe`**，免拆机、自动备份关键分区、6 重硬件门禁保护、`Header-Last` 原子刷入 B 槽（原厂 A 槽永久只读不破坏）。
+
+- **📦 一站式下载（推荐）**：前往 **[GitHub Releases · v5r15-2258](https://github.com/OYang66/zte-sr7410-openwrt/releases/tag/v5r15-2258)** 下载整合包 **[`SR7410-ImmortalWrt-25.12.1-Kernel2258-V5R15-Public.zip`](https://github.com/OYang66/zte-sr7410-openwrt/releases/download/v5r15-2258/SR7410-ImmortalWrt-25.12.1-Kernel2258-V5R15-Public.zip)**（内含 `SR7410-SSH-Flasher.exe` + `V5R15` 公开脱敏固件三件套 + 校验清单 + 刷机说明），解压双击即可自动识别并完成校验。
+- **📖 图文并茂免拆刷机教程**：**[docs/SSH-FLASHER-GUIDE.md](docs/SSH-FLASHER-GUIDE.md)**
+- **🔧 刷机工具开源源码**：[`tools/sr7410-ssh-flasher/`](tools/sr7410-ssh-flasher/)（含静态 ARM64 MTD 刷写器 C 源码、Python/CustomTkinter 桌面客户端与一键打包脚本）
+- **🔌 传统拆机 TTL 串口 / U-Boot 救砖教程**：[docs/FLASHING-GUIDE.md](docs/FLASHING-GUIDE.md)
+
+![SR7410 免拆机 SSH 刷机全流程](docs/images/13-ssh-flasher-flow.png)
+
+![SR7410 SSH 图形刷机工具主界面](docs/images/10-ssh-flasher-main.png)
 
 ---
 
@@ -352,7 +369,7 @@ Kernel `#2258` 已将内核网络设备命名与路由器背面物理丝印 **10
 
 ## 校验清单与版本历史
 
-- 当前最终版构建清单见 [`MANIFEST-V5R13-2258.json`](MANIFEST-V5R13-2258.json)（Kernel `#2258` / RootFS `V5R13`，`Module_symvers_unchanged: true`，`zte_warnings: 0`，`A_readonly_in_B_FDT: true`）；历史基线清单保留于 [`MANIFEST-V5R10-2258.json`](MANIFEST-V5R10-2258.json)。
+- 当前最新公开最终版构建清单见 [`MANIFEST-V5R15-2258.json`](MANIFEST-V5R15-2258.json)（Kernel `#2258` / RootFS `V5R15`，公开脱敏版，已在 [Releases · v5r15-2258](https://github.com/OYang66/zte-sr7410-openwrt/releases/tag/v5r15-2258) 提供下载）；历史构建清单保留于 [`MANIFEST-V5R13-2258.json`](MANIFEST-V5R13-2258.json)（Kernel `#2258` / RootFS `V5R13`，`Module_symvers_unchanged: true`，`zte_warnings: 0`，`A_readonly_in_B_FDT: true`）；历史基线清单保留于 [`MANIFEST-V5R10-2258.json`](MANIFEST-V5R10-2258.json)。
 - 详细演进与修复说明见 [`docs/CHANGELOG.md`](docs/CHANGELOG.md)。
 
 ---
@@ -361,6 +378,7 @@ Kernel `#2258` 已将内核网络设备命名与路由器背面物理丝印 **10
 
 - 感谢 [ImmortalWrt](https://github.com/immortalwrt/immortalwrt) 与 [OpenWrt](https://github.com/openwrt/openwrt) 社区提供基础框架；
 - 感谢 [cnjn/linux-mainline-zte-zxslc-sr1010](https://github.com/cnjn/linux-mainline-zte-zxslc-sr1010) 提供的 ZX279133 主线内核移植基础；
+- 感谢 [OwnDing/zte-sr7410](https://github.com/OwnDing/zte-sr7410) 等开源社区项目提供的原厂 SSH 开启参考方案；
 - 感谢 [cnjn/zte-mesh](https://github.com/cnjn/zte-mesh) 提供的 ZTE EasyMesh 开源参考；
 - 参考了 [woodnaonly/zx279133-ponwrt-build](https://github.com/woodnaonly/zx279133-ponwrt-build) 与 [GaoYuCan/sr7100-openwrt](https://github.com/GaoYuCan/sr7100-openwrt) 的 ZX279133 平台适配经验。
 

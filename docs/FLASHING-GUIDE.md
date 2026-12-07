@@ -1,5 +1,7 @@
 # 中兴 SR7410（BE7200 Pro+）刷机、初始配置与救砖完整教程
 
+> 💡 **免拆机推荐**：如果你的原厂系统已开启 SSH（开启方式可参考 [OwnDing/zte-sr7410](https://github.com/OwnDing/zte-sr7410) 或其他开源教程），**无需拆机、无需 TTL 串口**，直接使用本仓库图形化工具 `SR7410-SSH-Flasher.exe` 刷入即可！详见图文教程：**[docs/SSH-FLASHER-GUIDE.md](SSH-FLASHER-GUIDE.md)**。
+
 > ⚠️ **刷机前必读安全红线**
 > 0. **原厂版本适用范围**：本教程及分区地址、U-Boot 控制台口令**仅基于中兴 SR7410 原厂系统版本 `V1.0.0.6B3.8000`**（`hardVersion/bootVersion: V1.0.0`，`U-Boot 2021.01 (May 27 2025 - 22:22:05 +0800)`）实机验证；**其他原厂系统版本均未测试**，切勿在未核对分区布局与 U-Boot 行为的情况下直接照搬刷写！
 > 1. **绝对禁止擦写原厂 A 槽** `[0x800000, 0x5800000)` 以及引导/校准区 `[0x0, 0x800000)`（`bootloader`、`tags`、`wifi`、`usercfg`、`defcfg`）！本方案采用 **A 槽保留原厂系统 + B 槽运行 ImmortalWrt** 的双系统架构，保留 A 槽即保留天然防变砖底牌。
