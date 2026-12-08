@@ -14,3 +14,6 @@
 *.lmo binary
 *.png binary
 *.jpg binary
+
+*.ico binary
+sr7410_flash_b binary
